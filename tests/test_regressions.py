@@ -3,11 +3,23 @@ import re
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
+import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "package/contents/code"))
+sys.path.insert(0, str(ROOT / "system"))
+from sensor_backends import SensorUnavailable, decode_fan_rpm, read_acer_ec, read_hwmon
+from sensor_manager import collect
+from sensor_manager import read_published_ec
+from acer_nitro_ec_publisher import decode as decode_published_ec
+from acer_nitro_ec_publisher import check_write_protection, publish
 MAIN = (ROOT / "package/contents/ui/main.qml").read_text(encoding="utf-8")
 CONFIG = (ROOT / "package/contents/config/main.xml").read_text(encoding="utf-8")
 META = json.loads((ROOT / "package/metadata.json").read_text(encoding="utf-8"))
+SERVICE = (ROOT / "system/acer-nitro-ec-reader.service").read_text(encoding="utf-8")
+SERVICE_INSTALLER = (ROOT / "system/install-readonly-ec-reader.sh").read_text(encoding="utf-8")
+SERVICE_REMOVER = (ROOT / "system/remove-readonly-ec-reader.sh").read_text(encoding="utf-8")
 
 FAN_RE = re.compile(r"^(.+?):\s*(\d+)\s*RPM\b", re.I)
 TEMP_RE = re.compile(r"^(.+?):\s*\+?(-?\d+(?:\.\d+)?)\s*°C\b", re.I)
@@ -54,6 +66,19 @@ def parse_fixture(text):
 
 
 class SensorParserRegressionTests(unittest.TestCase):
+    def test_acer_hwmon_fan_channels_map_to_cpu_and_gpu(self):
+        with tempfile.TemporaryDirectory() as directory:
+            chip = Path(directory) / "hwmon0"
+            chip.mkdir()
+            (chip / "name").write_text("acer_nitro_ec\n", encoding="ascii")
+            (chip / "fan1_input").write_text("2068\n", encoding="ascii")
+            (chip / "fan2_input").write_text("2307\n", encoding="ascii")
+            fans, _ = read_hwmon(directory)
+        self.assertEqual(fans, {
+            "CPU fan (Acer EC hwmon)": 2068,
+            "GPU fan (Acer EC hwmon)": 2307,
+        })
+
     def test_lm_sensors_threshold_suffix_is_accepted(self):
         sample = """coretemp-isa-0000
 Adapter: ISA adapter
@@ -89,7 +114,9 @@ fan1: 2400 RPM
         )
 
     def test_failed_sensor_update_clears_stale_live_state(self):
-        self.assertIn('root.clearSensorData("Sensors command failed")', MAIN)
+        self.assertIn('root.parseSensorResult(data.stdout || "")', MAIN)
+        self.assertIn('lastError = errors || (hasData ? ""', MAIN)
+        self.assertIn('lastError = message || "No sensor data received"', MAIN)
         self.assertIn("fanData = ({})", MAIN)
         self.assertIn("tempData = ({})", MAIN)
         self.assertIn("hasData = false", MAIN)
@@ -100,7 +127,99 @@ fan1: 2400 RPM
 
 
 class CompactUiRegressionTests(unittest.TestCase):
-    def test_compact_rpm_text_uses_same_gradient_palette_as_fan(self):
+    def test_acer_nitro_theme_is_additive(self):
+        self.assertIn('"Acer Nitro (Red)"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text())
+        self.assertIn('themeIndex === 3 ? "#291416" : "#2a1b3d"', MAIN)
+        self.assertIn('themeIndex === 3 ? "#ff343b" : "#00e8ff"', MAIN)
+
+    def test_nvidia_theme_is_additive(self):
+        config = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
+        self.assertIn('"NVIDIA (Green)"', config)
+        self.assertIn('themeIndex === 4 ? "#76b900"', MAIN)
+
+    def test_dark_and_light_themes_have_distinct_contrast_palettes(self):
+        config = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
+        self.assertIn('"Dark (Graphite)"', config)
+        self.assertIn('"Light (Silver)"', config)
+        self.assertIn('themeIndex === 5 ? "#20252b"', MAIN)
+        self.assertIn('themeIndex === 6 ? "#f3f6f9"', MAIN)
+
+    def test_theme_change_repaints_compact_panel_canvases(self):
+        self.assertIn("compactFanCanvas.requestPaint()", MAIN)
+        self.assertIn("compactView.repaintFanIcons()", MAIN)
+
+    def test_main_dropdowns_use_widget_theme_colors(self):
+        self.assertGreaterEqual(MAIN.count("popup.background: Rectangle"), 2)
+        self.assertGreaterEqual(MAIN.count("border.color: root.colorAccentPurple"), 4)
+
+    def test_refresh_icon_and_graph_grid_follow_selected_theme(self):
+        self.assertIn('text: "↻"', MAIN)
+        self.assertIn("color: root.colorAccentCyan", MAIN)
+        self.assertIn("background: Rectangle", MAIN)
+        self.assertIn("colorAccentPurple.b, 0.36)", MAIN)
+
+    def test_sensor_status_is_aligned_under_connected_badge(self):
+        badge_pos = MAIN.index('text: hasData ? "Connected" : "No Data"')
+        status_row_pos = MAIN.index('Item { Layout.preferredWidth: 34 }')
+        controls_pos = MAIN.index("// CONTROLS", badge_pos)
+        self.assertGreater(status_row_pos, badge_pos)
+        self.assertLess(status_row_pos, controls_pos)
+        status_row = MAIN[status_row_pos:controls_pos]
+        self.assertIn('"Reading from " + sensorSources', status_row)
+        self.assertIn("horizontalAlignment: Text.AlignLeft", status_row)
+
+    def test_cpu_gpu_plot_labels_keep_original_left_alignment(self):
+        graph_start = MAIN.index("// MAIN CHART AREA")
+        graph_end = MAIN.index("// TIMERS", graph_start)
+        self.assertNotIn("Layout.leftMargin: 12", MAIN[graph_start:graph_end])
+
+    def test_cpu_gpu_plot_labels_have_vertical_gap_before_graph(self):
+        self.assertIn("Layout.bottomMargin: 8", MAIN)
+
+    def test_compact_logo_and_stripe_follow_theme_palette(self):
+        compact_start = MAIN.index("compactRepresentation: Item")
+        full_start = MAIN.index("// FULL REPRESENTATION", compact_start)
+        compact = MAIN[compact_start:full_start]
+        self.assertNotIn("compactMouseArea", compact)
+        self.assertNotIn("anchors.bottom: parent.bottom", compact)
+        self.assertIn("function onColorAccentCyanChanged()", MAIN)
+        self.assertIn("function onColorAccentPurpleChanged()", MAIN)
+        self.assertIn("function onColorAccentPinkChanged()", MAIN)
+
+    def test_fan_icon_animation_tracks_measured_rpm(self):
+        self.assertIn("readonly property int kAnimationFpsInterval: 33", MAIN)
+        self.assertIn("property int warningThreshold:", MAIN)
+        self.assertIn("property int criticalThreshold:", MAIN)
+        self.assertIn("rpm < warningThreshold ? 0.35", MAIN)
+        self.assertIn("rpm < criticalThreshold ? 0.65 : 1.0", MAIN)
+        self.assertIn("? 0.35", MAIN)
+        self.assertIn("? 0.65 : 1.0", MAIN)
+        self.assertEqual(MAIN.count("getIconRotationStep(parent.currentRpm)"), 2)
+        self.assertNotIn("kFanRevolutionsPerIconTurn", MAIN)
+
+    def test_selected_fan_icons_animate_from_independent_rpm_values(self):
+        self.assertIn("id: compactFanRepeater", MAIN)
+        self.assertIn("id: cardFanCanvas", MAIN)
+        self.assertEqual(MAIN.count("property real currentRpm: root.getFanRpmForRole(modelData)"), 2)
+        self.assertEqual(MAIN.count("getIconRotationStep(parent.currentRpm)"), 2)
+
+    def test_cpu_gpu_fan_and_text_colors_are_independently_configurable(self):
+        for key in ("cpuFanIconColor", "gpuFanIconColor", "cpuFanTextColor", "gpuFanTextColor"):
+            self.assertIn(f'name="{key}" type="string"', CONFIG)
+        self.assertIn("root.getFanIconColor(modelData)", MAIN)
+        self.assertIn("root.getFanTextColor(modelData)", MAIN)
+        self.assertIn("function getFanIconColor(role)", MAIN)
+        self.assertIn("function getFanTextColor(role)", MAIN)
+        self.assertIn("function getFanThresholdColor(rpm)", MAIN)
+        self.assertIn("if (rpm >= criticalThreshold) return colorCritical", MAIN)
+        self.assertIn("if (rpm >= warningThreshold) return colorWarning", MAIN)
+        self.assertIn('return role === "CPU" ? colorAccentCyan : colorAccentPink', MAIN)
+        picker = (ROOT / "package/contents/ui/ColorPicker.qml").read_text(encoding="utf-8")
+        self.assertIn("import QtQuick.Dialogs", picker)
+        self.assertIn("ColorDialog", picker)
+        self.assertIn('onClicked: root.selectedColor = ""', picker)
+
+    def test_compact_fan_groups_obey_separator_and_per_fan_icon_side(self):
         compact = re.search(
             r"compactRepresentation: Item \{(.*?)// ==========================================\n    // FULL REPRESENTATION",
             MAIN,
@@ -108,13 +227,12 @@ class CompactUiRegressionTests(unittest.TestCase):
         )
         self.assertIsNotNone(compact)
         block = compact.group(1)
-        self.assertIn("id: textCanvasCompact", block)
-        text_canvas = block.split("id: textCanvasCompact", 1)[1]
-        self.assertIn("var gradient = ctx.createLinearGradient(0, 0, width, 0)", text_canvas)
-        self.assertIn("gradient.addColorStop(0, colorAccentCyan.toString())", block)
-        self.assertIn("gradient.addColorStop(0.5, colorAccentPurple.toString())", block)
-        self.assertIn("gradient.addColorStop(1, colorAccentPink.toString())", block)
-        self.assertIn("ctx.fillText(parent.rpmText, 0, height / 2)", block)
+        self.assertIn('text: root.fanSeparator', block)
+        self.assertIn('root.isFanIconOnLeft(modelData) ? Qt.LeftToRight : Qt.RightToLeft', block)
+        self.assertIn('root.getFanRpmForRole(modelData)', block)
+        self.assertIn('property alias cfg_fanSeparator: fanSeparatorField.text', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text())
+        self.assertIn('name="cpuFanIconSide" type="int"', CONFIG)
+        self.assertIn('name="gpuFanIconSide" type="int"', CONFIG)
 
 
 class GraphRegressionTests(unittest.TestCase):
@@ -136,17 +254,63 @@ class GraphRegressionTests(unittest.TestCase):
         self.assertIn("chartNow = Date.now()", MAIN)
 
     def test_canvas_clears_before_short_history_return(self):
-        clear_pos = MAIN.index('ctx.clearRect(0, 0, width, height)', MAIN.index('id: chartCanvas'))
-        return_pos = MAIN.index('if (fanHistory.length < 2) return', MAIN.index('id: chartCanvas'))
-        self.assertLess(clear_pos, return_pos)
+        plot_pos = MAIN.index('id: plotCanvas')
+        clear_pos = MAIN.index('ctx.clearRect(0, 0, width, height)', plot_pos)
+        draw_pos = MAIN.index('for (let i = 0; i < fanHistory.length; i++)', plot_pos)
+        self.assertLess(clear_pos, draw_pos)
+
+    def test_graph_history_tracks_cpu_and_gpu_independently(self):
+        self.assertIn('cpu: getFanRpmForRole("CPU")', MAIN)
+        self.assertIn('gpu: getFanRpmForRole("GPU")', MAIN)
+        self.assertIn('id: fanPlotRepeater', MAIN)
+        self.assertIn('model: root.getSelectedFanRoles()', MAIN)
+        self.assertIn('let seriesColor = root.getFanBaseIconColor(modelData)', MAIN)
+        self.assertIn('root.getFanDisplayColorForRpm(modelData, rpm)', MAIN)
+        self.assertIn('ctx.setLineDash([4, 3])', MAIN)
+        self.assertIn('threshold === warningThreshold ? colorWarning : colorCritical', MAIN)
+        self.assertIn('color: root.getFanTextColor(modelData)', MAIN)
+        self.assertNotIn('text: "Fan Speed Graph"', MAIN)
+        self.assertIn('return rpm < 0 ? "--- RPM" : rpm + " RPM"', MAIN)
+
+    def test_panel_and_graph_readouts_obey_fan_selection(self):
+        self.assertIn('if (fanDisplayMode === 1) return ["CPU"]', MAIN)
+        self.assertIn('if (fanDisplayMode === 2) return ["GPU"]', MAIN)
+        self.assertIn('model: root.getSelectedFanRoles()', MAIN)
+        self.assertIn('Math.max(fanDisplayMode === 0 ? 165 : 95, compactFanRow.implicitWidth + 8)', MAIN)
 
     def test_history_uses_one_minute_buckets(self):
         self.assertIn("readonly property int kHistoryBucketMs: 60000", MAIN)
 
 
 class PackageSanityTests(unittest.TestCase):
+    def test_requested_visual_defaults(self):
+        entries = {entry.attrib["name"]: entry.findtext("{*}default")
+                   for entry in ET.parse(ROOT / "package/contents/config/main.xml").findall(".//{*}entry")}
+        self.assertEqual(entries["themeIndex"], "3")
+        self.assertEqual(entries["fanSeparator"], "\u00a0")
+        self.assertEqual(entries["hideFanSeparator"], "false")
+        self.assertEqual(entries["gpuFanIconSide"], "1")
+        self.assertIn('plasmoid.configuration.themeIndex : 3', MAIN)
+        self.assertIn('plasmoid.configuration.fanSeparator.length > 0', MAIN)
+        self.assertIn(r'plasmoid.configuration.fanSeparator : "\u00a0"', MAIN)
+        self.assertIn('property alias cfg_hideFanSeparator: hideFanSeparatorCheckBox.checked',
+                      (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
+        self.assertIn('plasmoid.configuration.gpuFanIconSide : 1', MAIN)
+
+    def test_appearance_section_is_first(self):
+        config_ui = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8")
+        self.assertLess(config_ui.index('label: "Appearance"'), config_ui.index('label: "General Settings"'))
+
+    def test_settings_fields_have_compact_width_limits(self):
+        config_ui = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8")
+        self.assertIn("Layout.maximumWidth: 250", config_ui)
+        self.assertIn("Layout.maximumWidth: 145", config_ui)
+        self.assertIn("Layout.maximumWidth: 125", config_ui)
+        self.assertIn("Layout.maximumWidth: 230", config_ui)
+
     def test_metadata_version(self):
-        self.assertEqual(META["KPlugin"]["Version"], "1.3.1")
+        self.assertEqual(META["KPlugin"]["Version"], "2.0.0")
+        self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
 
     def test_config_xml_is_well_formed(self):
         ET.fromstring(CONFIG)
@@ -154,6 +318,118 @@ class PackageSanityTests(unittest.TestCase):
     def test_removed_notifications_setting_stays_removed(self):
         self.assertNotIn("enableNotifications", CONFIG)
         self.assertNotIn("enableNotifications", MAIN)
+
+
+class AcerEcBackendTests(unittest.TestCase):
+    def test_verified_low_then_high_byte_order(self):
+        data = bytearray(256)
+        data[0x13], data[0x14] = 0x2C, 0x0B
+        data[0x15], data[0x16] = 0xA7, 0x0E
+        self.assertEqual(decode_fan_rpm(data, 0x13, 0x14), 2860)
+        self.assertEqual(decode_fan_rpm(data, 0x15, 0x16), 3751)
+
+    def test_short_or_invalid_ec_data_is_rejected(self):
+        with self.assertRaises(ValueError):
+            decode_fan_rpm(b"too short", 0x13, 0x14)
+        data = bytearray(256)
+        data[0x13] = data[0x14] = 0xFF
+        with self.assertRaises(ValueError):
+            decode_fan_rpm(data, 0x13, 0x14)
+
+    def test_ec_permission_failure_is_reported(self):
+        with self.assertRaises(SensorUnavailable):
+            read_acer_ec("/path/that/does/not/exist")
+
+    def test_sensor_manager_keeps_available_temperatures_without_ec(self):
+        result = collect(
+            ec_service_reader=lambda: ({}, ""),
+            ec_reader=lambda: (_ for _ in ()).throw(SensorUnavailable("denied")),
+            hwmon_reader=lambda: ({}, {"k10temp / temp1": 56.0}),
+            sensors_reader=lambda: ({}, {}),
+        )
+        self.assertEqual(result["fans"], {})
+        self.assertEqual(result["temperatures"], {"k10temp / temp1": 56.0})
+        self.assertIn("denied", result["errors"][0])
+
+    def test_verified_acer_hwmon_fans_suppress_debugfs_permission_error(self):
+        result = collect(
+            ec_service_reader=lambda: ({}, ""),
+            ec_reader=lambda: (_ for _ in ()).throw(
+                SensorUnavailable("Acer EC unavailable: Permission denied")),
+            hwmon_reader=lambda: ({
+                "CPU fan (Acer EC hwmon)": 2068,
+                "GPU fan (Acer EC hwmon)": 2307,
+            }, {}),
+            sensors_reader=lambda: ({}, {}),
+        )
+        self.assertEqual(result["fans"]["CPU fan (Acer EC hwmon)"], 2068)
+        self.assertEqual(result["fans"]["GPU fan (Acer EC hwmon)"], 2307)
+        self.assertEqual(result["errors"], [])
+
+    def test_no_simulated_rpm_is_used(self):
+        self.assertNotIn("useSimulatedData", MAIN)
+        self.assertNotIn("simulationCounter", MAIN)
+
+    def test_sensor_helper_path_is_resolved_relative_to_the_widget(self):
+        self.assertIn('Qt.resolvedUrl("../code/sensor_manager.py")', MAIN)
+        self.assertNotIn("plasmoid.file(", MAIN)
+
+    def test_read_only_publisher_decodes_verified_ec_bytes(self):
+        data = bytearray(256)
+        data[0x13], data[0x14] = 0x2C, 0x0B
+        data[0x15], data[0x16] = 0xA7, 0x0E
+        self.assertEqual(decode_published_ec(data), {
+            "CPU fan (Acer EC)": 2860,
+            "GPU fan (Acer EC)": 3751,
+        })
+
+    def test_publisher_requires_ec_write_support_to_be_disabled(self):
+        with tempfile.TemporaryDirectory() as directory:
+            parameter = Path(directory) / "write_support"
+            parameter.write_text("N\n", encoding="ascii")
+            check_write_protection(str(parameter))
+            parameter.write_text("Y\n", encoding="ascii")
+            with self.assertRaises(RuntimeError):
+                check_write_protection(str(parameter))
+
+    def test_published_rpm_must_be_fresh_and_valid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "rpm.json"
+            publish({"CPU fan (Acer EC)": 2870, "GPU fan (Acer EC)": 3210}, output=str(output))
+            fans, error = read_published_ec(str(output), now=__import__("time").time())
+            self.assertEqual(fans["CPU fan (Acer EC)"], 2870)
+            self.assertEqual(error, "")
+            fans, error = read_published_ec(str(output), now=__import__("time").time() + 20)
+            self.assertEqual(fans, {})
+            self.assertIn("stale", error)
+
+    def test_sensor_manager_prefers_published_ec_fans(self):
+        result = collect(
+            ec_service_reader=lambda: ({"CPU fan (Acer EC)": 2860, "GPU fan (Acer EC)": 3751}, ""),
+            ec_reader=lambda: (_ for _ in ()).throw(AssertionError("direct EC should not run")),
+            hwmon_reader=lambda: ({}, {}),
+            sensors_reader=lambda: ({}, {}),
+        )
+        self.assertEqual(result["fans"]["CPU fan (Acer EC)"], 2860)
+        self.assertIn("Acer EC (read-only service)", result["sources"])
+
+    def test_service_exec_path_matches_installer_destination(self):
+        self.assertIn("/usr/libexec/acer-nitro-fan-monitor/ec-publisher.py", SERVICE)
+        self.assertIn("/usr/libexec/acer-nitro-fan-monitor/ec-publisher.py", SERVICE_INSTALLER)
+        self.assertIn("systemctl restart acer-nitro-ec-reader.service", SERVICE_INSTALLER)
+
+    def test_service_boot_config_keeps_ec_writes_disabled(self):
+        self.assertEqual((ROOT / "system/acer-nitro-ec-reader.modprobe").read_text().strip(),
+                         "options ec_sys write_support=0")
+        self.assertIn("acer-nitro-ec-reader.modules", SERVICE_INSTALLER)
+        self.assertIn("acer-nitro-ec-reader.modprobe", SERVICE_INSTALLER)
+        self.assertIn("acer-nitro-ec-reader.conf", SERVICE_REMOVER)
+
+    def test_cpu_and_gpu_fans_have_separate_selectable_readouts(self):
+        self.assertIn('model: fanDisplayMode === 0 ? ["CPU", "GPU"]', MAIN)
+        self.assertIn('model: ["Both fans", "CPU fan", "GPU fan"]', MAIN)
+        self.assertIn('getFanRpmForRole(modelData)', MAIN)
+        self.assertIn('name="fanDisplayMode"', CONFIG)
 
 
 if __name__ == "__main__":

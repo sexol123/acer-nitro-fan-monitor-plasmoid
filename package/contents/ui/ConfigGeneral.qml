@@ -10,6 +10,15 @@ KCM.SimpleKCM {
     property int cfg_updateInterval: 2000
     property alias cfg_showTemperature: showTemperatureCheckBox.checked
     property alias cfg_showFanSpeed: showFanSpeedCheckBox.checked
+    property alias cfg_fanDisplayMode: fanDisplayCombo.currentIndex
+    property alias cfg_fanSeparator: fanSeparatorField.text
+    property alias cfg_hideFanSeparator: hideFanSeparatorCheckBox.checked
+    property alias cfg_cpuFanIconSide: cpuFanIconSideCombo.currentIndex
+    property alias cfg_gpuFanIconSide: gpuFanIconSideCombo.currentIndex
+    property alias cfg_cpuFanIconColor: cpuFanIconColorPicker.selectedColor
+    property alias cfg_gpuFanIconColor: gpuFanIconColorPicker.selectedColor
+    property alias cfg_cpuFanTextColor: cpuFanTextColorPicker.selectedColor
+    property alias cfg_gpuFanTextColor: gpuFanTextColorPicker.selectedColor
     property alias cfg_fanSpeedUnit: fanSpeedUnitField.text
     property alias cfg_warningThreshold: warningThresholdSpinBox.value
     property alias cfg_criticalThreshold: criticalThresholdSpinBox.value
@@ -21,6 +30,27 @@ KCM.SimpleKCM {
     Kirigami.FormLayout {
         anchors.fill: parent
 
+        // Appearance
+        Kirigami.Separator {
+            Kirigami.FormData.label: "Appearance"
+            Kirigami.FormData.isSection: true
+        }
+
+        QQC2.ComboBox {
+            id: themeComboBox
+            Layout.preferredWidth: 250
+            Layout.maximumWidth: 250
+            Kirigami.FormData.label: "Widget Theme:"
+            model: ["Utterly Sweet (Solid)", "Clean Window (Transparent)", "Utterly Sweet (Translucent)", "Acer Nitro (Red)", "NVIDIA (Green)", "Dark (Graphite)", "Light (Silver)"]
+        }
+
+        QQC2.CheckBox {
+            id: enableAnimationCheckBox
+            Kirigami.FormData.label: "Fan Animation:"
+            text: "Enabled"
+            checked: false
+        }
+
         // General Settings
         Kirigami.Separator {
             Kirigami.FormData.label: "General Settings"
@@ -29,6 +59,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: updateIntervalSpinBox
+            Layout.preferredWidth: 110
+            Layout.maximumWidth: 110
             Kirigami.FormData.label: "Update Interval (sec):"
             from: 1
             to: 60
@@ -60,6 +92,94 @@ KCM.SimpleKCM {
             checked: true
         }
 
+        QQC2.ComboBox {
+            id: fanDisplayCombo
+            Layout.preferredWidth: 150
+            Layout.maximumWidth: 150
+            Kirigami.FormData.label: "Fans to Display:"
+            model: ["Both fans", "CPU fan", "GPU fan"]
+            currentIndex: cfg_fanDisplayMode
+        }
+
+        QQC2.TextField {
+            id: fanSeparatorField
+            Layout.preferredWidth: 90
+            Layout.maximumWidth: 90
+            Kirigami.FormData.label: "Separator between RPMs:"
+            text: "\u00a0"
+            placeholderText: "Space (default)"
+            maximumLength: 8
+        }
+
+        QQC2.CheckBox {
+            id: hideFanSeparatorCheckBox
+            Kirigami.FormData.label: "Compact separator:"
+            text: "Hide separator"
+            checked: false
+        }
+
+        QQC2.ComboBox {
+            id: cpuFanIconSideCombo
+            Layout.preferredWidth: 145
+            Layout.maximumWidth: 145
+            Kirigami.FormData.label: "CPU icon side of RPM:"
+            model: ["Left of RPM", "Right of RPM"]
+            currentIndex: cfg_cpuFanIconSide
+        }
+
+        QQC2.ComboBox {
+            id: gpuFanIconSideCombo
+            Layout.preferredWidth: 145
+            Layout.maximumWidth: 145
+            Kirigami.FormData.label: "GPU icon side of RPM:"
+            model: ["Left of RPM", "Right of RPM"]
+            currentIndex: cfg_gpuFanIconSide
+        }
+
+        Kirigami.Separator {
+            Kirigami.FormData.label: "Fan Colors"
+            Kirigami.FormData.isSection: true
+        }
+
+        ColorPicker {
+            id: cpuFanIconColorPicker
+            Layout.preferredWidth: 230
+            Layout.maximumWidth: 230
+            Kirigami.FormData.label: "CPU fan icon color:"
+            fallbackColor: "#00e8ff"
+        }
+
+        ColorPicker {
+            id: cpuFanTextColorPicker
+            Layout.preferredWidth: 230
+            Layout.maximumWidth: 230
+            Kirigami.FormData.label: "CPU RPM text color:"
+            fallbackColor: "#00e8ff"
+        }
+
+        ColorPicker {
+            id: gpuFanIconColorPicker
+            Layout.preferredWidth: 230
+            Layout.maximumWidth: 230
+            Kirigami.FormData.label: "GPU fan icon color:"
+            fallbackColor: "#ff75da"
+        }
+
+        ColorPicker {
+            id: gpuFanTextColorPicker
+            Layout.preferredWidth: 230
+            Layout.maximumWidth: 230
+            Kirigami.FormData.label: "GPU RPM text color:"
+            fallbackColor: "#ff75da"
+        }
+
+        QQC2.Label {
+            text: "Choose any color with the picker, or select Theme to use the current theme's color."
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+            color: Kirigami.Theme.disabledTextColor
+        }
+
         QQC2.CheckBox {
             id: showTemperatureCheckBox
             Kirigami.FormData.label: "Show Temperatures:"
@@ -68,6 +188,8 @@ KCM.SimpleKCM {
 
         QQC2.TextField {
             id: fanSpeedUnitField
+            Layout.preferredWidth: 90
+            Layout.maximumWidth: 90
             Kirigami.FormData.label: "Fan Speed Unit:"
             text: "RPM"
             placeholderText: "RPM"
@@ -81,6 +203,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: warningThresholdSpinBox
+            Layout.preferredWidth: 125
+            Layout.maximumWidth: 125
             Kirigami.FormData.label: "Warning Threshold (RPM):"
             from: 500
             to: 10000
@@ -98,6 +222,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: criticalThresholdSpinBox
+            Layout.preferredWidth: 125
+            Layout.maximumWidth: 125
             Kirigami.FormData.label: "Critical Threshold (RPM):"
             from: 1000
             to: 15000
@@ -121,6 +247,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: temperatureWarningSpinBox
+            Layout.preferredWidth: 105
+            Layout.maximumWidth: 105
             Kirigami.FormData.label: "Warning Threshold (°C):"
             from: 40
             to: 100
@@ -138,6 +266,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             id: temperatureCriticalSpinBox
+            Layout.preferredWidth: 105
+            Layout.maximumWidth: 105
             Kirigami.FormData.label: "Critical Threshold (°C):"
             from: 50
             to: 120
@@ -153,23 +283,11 @@ KCM.SimpleKCM {
             }
         }
 
-        // Appearance
-        Kirigami.Separator {
-            Kirigami.FormData.label: "Appearance"
-            Kirigami.FormData.isSection: true
-        }
-
-        QQC2.ComboBox {
-            id: themeComboBox
-            Kirigami.FormData.label: "Widget Theme:"
-            model: ["Utterly Sweet (Solid)", "Clean Window (Transparent)", "Utterly Sweet (Translucent)"]
-        }
-
-        QQC2.CheckBox {
-            id: enableAnimationCheckBox
-            Kirigami.FormData.label: "Fan Animation:"
-            text: "Enabled"
-            checked: false
+        QQC2.Label {
+            text: "Animation and fan colors use these thresholds: normal < " + warningThresholdSpinBox.value + " RPM; warning < " + criticalThresholdSpinBox.value + " RPM; critical ≥ " + criticalThresholdSpinBox.value + " RPM."
+            wrapMode: Text.WordWrap
+            Layout.fillWidth: true
+            color: Kirigami.Theme.disabledTextColor
         }
 
         // Information
@@ -180,16 +298,16 @@ KCM.SimpleKCM {
 
         QQC2.Label {
             Kirigami.FormData.label: "Version:"
-            text: "1.3.1"
+            text: "2.0.0"
         }
 
         QQC2.Label {
             Kirigami.FormData.label: "Author:"
-            text: "Liman"
+            text: "sexol123"
         }
 
         QQC2.Label {
-            text: "The widget uses the 'sensors' command to fetch fan and temperature data.\nEnsure the lm-sensors package is installed and configured."
+            text: "Read-only Acer EC fan RPM is used when accessible. Linux hwmon and lm-sensors provide available fan and temperature readings. No simulated values are shown."
             wrapMode: Text.WordWrap
             Layout.fillWidth: true
             color: Kirigami.Theme.disabledTextColor

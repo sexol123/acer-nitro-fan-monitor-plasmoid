@@ -18,14 +18,12 @@ PlasmoidItem {
     // CONSTANTS
     // ==========================================
     readonly property int kMaxRpmScale: 5000          // Y-axis max for chart
-    readonly property int kAnimationFpsInterval: 100  // Animation timer interval (ms), ~10 FPS
-    readonly property int kMaxRpmForSpeedFactor: 4000 // RPM value mapped to max animation speed
+    readonly property int kAnimationFpsInterval: 33   // Smooth animation, about 30 FPS
     readonly property int kIdleUpdateInterval: 30000  // Sensor poll interval when panel is closed
     readonly property int kChartRefreshInterval: 30000 // Chart horizontal-slide refresh (ms)
     readonly property int kHistoryBucketMs: 60000     // Store one graph bucket per minute
     readonly property int kMaxHistoryHours: 8         // Keep enough data for the widest graph range
     readonly property int kMaxHistoryPoints: 480      // 8 hours at one point per minute
-    readonly property int kMinSensorOutputLen: 10     // Min chars for valid sensor output
     readonly property int kYAxisSteps: 5              // Number of Y-axis grid divisions
 
     // ==========================================
@@ -36,6 +34,19 @@ PlasmoidItem {
                                    ? plasmoid.configuration.showTemperature : true
     property bool showFanSpeed: plasmoid.configuration.showFanSpeed !== undefined
                                 ? plasmoid.configuration.showFanSpeed : true
+    property int fanDisplayMode: plasmoid.configuration.fanDisplayMode !== undefined
+                                 ? plasmoid.configuration.fanDisplayMode : 0
+    property string fanSeparator: plasmoid.configuration.fanSeparator !== undefined
+                                  && plasmoid.configuration.fanSeparator.length > 0
+                                  ? plasmoid.configuration.fanSeparator : "\u00a0"
+    property bool hideFanSeparator: plasmoid.configuration.hideFanSeparator === true
+    property int cpuFanIconSide: plasmoid.configuration.cpuFanIconSide || 0
+    property int gpuFanIconSide: plasmoid.configuration.gpuFanIconSide !== undefined
+                                 ? plasmoid.configuration.gpuFanIconSide : 1
+    property string cpuFanIconColor: plasmoid.configuration.cpuFanIconColor || ""
+    property string gpuFanIconColor: plasmoid.configuration.gpuFanIconColor || ""
+    property string cpuFanTextColor: plasmoid.configuration.cpuFanTextColor || ""
+    property string gpuFanTextColor: plasmoid.configuration.gpuFanTextColor || ""
     property string fanSpeedUnit: plasmoid.configuration.fanSpeedUnit || "RPM"
     property int warningThreshold: plasmoid.configuration.warningThreshold || 3000
     property int criticalThreshold: plasmoid.configuration.criticalThreshold || 4000
@@ -49,13 +60,14 @@ PlasmoidItem {
     property var tempData: ({})
     property bool hasData: false
     property string lastError: ""
+    property string sensorSources: ""
 
     property var fanHistory: []
     property real _lastHistoryTime: 0
     property real chartNow: Date.now()
 
     property int timeRange: plasmoid.configuration.timeRange || 2  // in hours
-    property int themeIndex: plasmoid.configuration.themeIndex !== undefined ? plasmoid.configuration.themeIndex : 0
+    property int themeIndex: plasmoid.configuration.themeIndex !== undefined ? plasmoid.configuration.themeIndex : 3
     property bool enableAnimation: plasmoid.configuration.enableAnimation === true
     property var timeRangeOptions: [
         { "value": 2, "text": "2 hours", "points": 120 },
@@ -64,29 +76,69 @@ PlasmoidItem {
     ]
 
     // ==========================================
-    // THEME COLORS ("Utterly Sweet" style)
+    // THEME COLORS (original palettes plus Acer Nitro Red)
     // ==========================================
-    property color colorBgStart: "#2a1b3d"
-    property color colorBgEnd: "#1a0b2e"
-    property color colorAccentPink: "#ff75da"
-    property color colorAccentPurple: "#a05bff"
-    property color colorAccentCyan: "#00e8ff"
-    property color colorWarning: "#ffb84d"
-    property color colorCritical: "#ff4757"
-    property color colorTextMuted: "#a89fbb"
+    property color colorBgStart: themeIndex === 6 ? "#f3f6f9" : (themeIndex === 5 ? "#20252b" : (themeIndex === 4 ? "#202020" : (themeIndex === 3 ? "#291416" : "#2a1b3d")))
+    property color colorBgEnd: themeIndex === 6 ? "#dfe6ed" : (themeIndex === 5 ? "#111519" : (themeIndex === 4 ? "#101210" : (themeIndex === 3 ? "#140a0c" : "#1a0b2e")))
+    property color colorAccentPink: themeIndex === 6 ? "#294c70" : (themeIndex === 5 ? "#c6d5e3" : (themeIndex === 4 ? "#a8d84e" : (themeIndex === 3 ? "#ff7043" : "#ff75da")))
+    property color colorAccentPurple: themeIndex === 6 ? "#54469a" : (themeIndex === 5 ? "#758ba0" : (themeIndex === 4 ? "#5b8c00" : (themeIndex === 3 ? "#e51b23" : "#a05bff")))
+    property color colorAccentCyan: themeIndex === 6 ? "#007da8" : (themeIndex === 5 ? "#55c8f2" : (themeIndex === 4 ? "#76b900" : (themeIndex === 3 ? "#ff343b" : "#00e8ff")))
+    property color colorWarning: themeIndex === 6 ? "#985600" : (themeIndex === 5 ? "#ffbf47" : "#ffb84d")
+    property color colorCritical: themeIndex === 6 ? "#c62828" : (themeIndex === 3 ? "#ff2633" : "#ff4757")
+    property color colorTextMuted: themeIndex === 6 ? "#485563" : (themeIndex === 5 ? "#aeb9c4" : (themeIndex === 4 ? "#aaaead" : (themeIndex === 3 ? "#c5aeb0" : "#a89fbb")))
 
     // ==========================================
     // HELPER FUNCTIONS
     // ==========================================
 
-    /**
-     * Returns the maximum fan speed (RPM) across all detected fans.
-     * @returns {number} Max RPM value, or 0 if no fan data available.
-     */
+    function getSelectedFanRoles() {
+        if (fanDisplayMode === 1) return ["CPU"]
+        if (fanDisplayMode === 2) return ["GPU"]
+        return ["CPU", "GPU"]
+    }
+
+    function getIconRotationStep(rpm) {
+        if (rpm <= 0) return 0
+        // Three slow visual stages follow the user-configured fan thresholds.
+        let iconTurnsPerSecond = rpm < warningThreshold ? 0.35
+                                 : (rpm < criticalThreshold ? 0.65 : 1.0)
+        return 360 * iconTurnsPerSecond * kAnimationFpsInterval / 1000
+    }
+
+    function getFanThresholdColor(rpm) {
+        if (rpm < 0) return ""
+        if (rpm >= criticalThreshold) return colorCritical
+        if (rpm >= warningThreshold) return colorWarning
+        return ""
+    }
+
+    function getFanBaseIconColor(role) {
+        let override = role === "CPU" ? cpuFanIconColor : gpuFanIconColor
+        if (/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(override)) return override
+        return role === "CPU" ? colorAccentCyan : colorAccentPink
+    }
+
+    function getFanIconColor(role) {
+        return getFanThresholdColor(getFanRpmForRole(role)) || getFanBaseIconColor(role)
+    }
+
+    function getFanDisplayColorForRpm(role, rpm) {
+        return getFanThresholdColor(rpm) || getFanBaseIconColor(role)
+    }
+
+    function getFanTextColor(role) {
+        let thresholdColor = getFanThresholdColor(getFanRpmForRole(role))
+        if (thresholdColor) return thresholdColor
+        let override = role === "CPU" ? cpuFanTextColor : gpuFanTextColor
+        if (/^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(override)) return override
+        return role === "CPU" ? colorAccentCyan : colorAccentPink
+    }
+
     function getMaxFanSpeed() {
-        let max = 0
-        for (let fan in fanData) {
-            if (fanData[fan] > max) max = fanData[fan]
+        let max = -1
+        for (let role of getSelectedFanRoles()) {
+            let rpm = getFanRpmForRole(role)
+            if (rpm > max) max = rpm
         }
         return max
     }
@@ -103,6 +155,17 @@ PlasmoidItem {
         return max
     }
 
+    function getFanRpmForRole(role) {
+        for (let fan in fanData) {
+            if (fan.toLowerCase().includes(role.toLowerCase())) return fanData[fan]
+        }
+        return -1
+    }
+
+    function isFanIconOnLeft(role) {
+        return (role === "CPU" ? cpuFanIconSide : gpuFanIconSide) === 0
+    }
+
     // ==========================================
     // DYNAMIC ICON
     // ==========================================
@@ -116,13 +179,16 @@ PlasmoidItem {
 
     Plasmoid.icon: currentIcon
 
-    toolTipMainText: "Fan & Temp Monitor \ud83c\udf80"
+    toolTipMainText: "Acer Nitro Fan Monitor"
     toolTipSubText: {
         if (!hasData) return "Loading data..."
 
         let tooltip = ""
         if (showFanSpeed) {
-            for (let fan in fanData) tooltip += `${fan}: ${fanData[fan]} ${fanSpeedUnit}\n`
+            for (let role of getSelectedFanRoles()) {
+                let rpm = getFanRpmForRole(role)
+                if (rpm >= 0) tooltip += `${role} fan: ${rpm} ${fanSpeedUnit}\n`
+            }
         }
         if (showTemperature) {
             for (let temp in tempData) tooltip += `${temp}: ${tempData[temp]}°C\n`
@@ -134,99 +200,114 @@ PlasmoidItem {
     // COMPACT REPRESENTATION
     // ==========================================
     compactRepresentation: Item {
-        Layout.minimumWidth: 90
+        id: compactView
+        Layout.minimumWidth: Math.max(fanDisplayMode === 0 ? 165 : 95, compactFanRow.implicitWidth + 8)
         Layout.minimumHeight: Kirigami.Units.iconSizes.small
-        Layout.preferredWidth: 90
+        Layout.preferredWidth: Math.max(fanDisplayMode === 0 ? 165 : 95, compactFanRow.implicitWidth + 8)
         Layout.preferredHeight: Layout.minimumHeight
         Layout.margins: 4
 
-        Row {
-            anchors.centerIn: parent
-            spacing: 6
-
-            Item {
-                width: 22
-                height: 22
-                anchors.verticalCenter: parent.verticalCenter
-
-                property real currentRpm: getMaxFanSpeed()
-
-                Canvas {
-                    id: fanCanvasCompact
-                    anchors.fill: parent
-                    renderStrategy: Canvas.Cooperative
-                    onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.clearRect(0, 0, width, height)
-
-                        var gradient = ctx.createLinearGradient(0, 0, width, height)
-                        gradient.addColorStop(0, colorAccentCyan.toString())
-                        gradient.addColorStop(0.5, colorAccentPurple.toString())
-                        gradient.addColorStop(1, colorAccentPink.toString())
-
-                        var cx = width / 2
-                        var cy = height / 2
-                        var r = width / 2
-
-                        ctx.fillStyle = gradient
-
-                        for (var i = 0; i < 5; i++) {
-                            var a1 = i * (Math.PI * 2 / 5)
-                            var a2 = a1 + (Math.PI * 2 / 9)
-                            ctx.beginPath()
-                            ctx.moveTo(cx, cy)
-                            ctx.arc(cx, cy, r, a1, a2)
-                            ctx.lineTo(cx, cy)
-                            ctx.fill()
-                        }
-                        ctx.beginPath()
-                        ctx.arc(cx, cy, r * 0.2, 0, 2 * Math.PI)
-                        ctx.fillStyle = colorBgEnd.toString() || "#1a0b2e"
-                        ctx.fill()
-                    }
-                }
-
-                Timer {
-                    interval: kAnimationFpsInterval
-                    running: enableAnimation && parent.currentRpm > 0 && parent.visible
-                    repeat: true
-                    onTriggered: {
-                        let speedFactor = Math.min(1.0, parent.currentRpm / kMaxRpmForSpeedFactor)
-                        parent.rotation = (parent.rotation + 5 + (25 * speedFactor)) % 360
-                    }
-                }
+        function repaintFanIcons() {
+            for (let i = 0; i < compactFanRepeater.count; i++) {
+                let icon = compactFanRepeater.itemAt(i)
+                if (icon) icon.fanCanvas.requestPaint()
             }
+        }
 
-            Item {
-                width: 45
-                height: 20
-                anchors.verticalCenter: parent.verticalCenter
+        Row {
+            id: compactFanRow
+            anchors.centerIn: parent
+            spacing: 0
 
-                property string rpmText: {
-                    if (!hasData) return "---"
-                    let maxSpeed = getMaxFanSpeed()
-                    return maxSpeed > 0 ? maxSpeed.toString() : "---"
-                }
+            Repeater {
+                id: compactFanRepeater
+                model: root.getSelectedFanRoles()
 
-                onRpmTextChanged: textCanvasCompact.requestPaint()
+                delegate: Row {
+                    required property string modelData
+                    required property int index
+                    property alias fanCanvas: compactFanCanvas
+                    spacing: 4
+                    anchors.verticalCenter: parent.verticalCenter
 
-                Canvas {
-                    id: textCanvasCompact
-                    anchors.fill: parent
-                    renderStrategy: Canvas.Cooperative
-                    onPaint: {
-                        var ctx = getContext("2d")
-                        ctx.clearRect(0, 0, width, height)
+                    Text {
+                        visible: index > 0 && !root.hideFanSeparator && root.fanSeparator.length > 0
+                        text: root.fanSeparator
+                        color: root.colorTextMuted
+                        font.pixelSize: 13
+                        verticalAlignment: Text.AlignVCenter
+                    }
 
-                        var gradient = ctx.createLinearGradient(0, 0, width, 0)
-                        gradient.addColorStop(0, colorAccentCyan.toString())
-                        gradient.addColorStop(0.5, colorAccentPurple.toString())
-                        gradient.addColorStop(1, colorAccentPink.toString())
+                    Row {
+                        spacing: 3
+                        layoutDirection: root.isFanIconOnLeft(modelData) ? Qt.LeftToRight : Qt.RightToLeft
+                        anchors.verticalCenter: parent.verticalCenter
 
-                        ctx.fillStyle = gradient
-                        ctx.font = "bold 14px sans-serif"
-                        ctx.textBaseline = "middle"
-                        ctx.fillText(parent.rpmText, 0, height / 2)
+                        Item {
+                            width: fanDisplayMode === 0 ? 18 : 22
+                            height: width
+                            anchors.verticalCenter: parent.verticalCenter
+                            property real currentRpm: root.getFanRpmForRole(modelData)
+
+                            Canvas {
+                                id: compactFanCanvas
+                                anchors.fill: parent
+                                renderStrategy: Canvas.Cooperative
+                                onPaint: {
+                                    let ctx = getContext("2d")
+                                    ctx.clearRect(0, 0, width, height)
+                                    ctx.fillStyle = root.getFanIconColor(modelData).toString()
+                                    let cx = width / 2
+                                    let cy = height / 2
+                                    let r = width / 2
+                                    for (let i = 0; i < 5; i++) {
+                                        let a1 = i * (Math.PI * 2 / 5)
+                                        let a2 = a1 + (Math.PI * 2 / 9)
+                                        ctx.beginPath()
+                                        ctx.moveTo(cx, cy)
+                                        ctx.arc(cx, cy, r, a1, a2)
+                                        ctx.lineTo(cx, cy)
+                                        ctx.fill()
+                                    }
+                                    ctx.beginPath()
+                                    ctx.arc(cx, cy, r * 0.2, 0, 2 * Math.PI)
+                                    ctx.fillStyle = colorBgEnd.toString()
+                                    ctx.fill()
+                                }
+                            }
+
+                            Timer {
+                                interval: kAnimationFpsInterval
+                                running: enableAnimation && parent.currentRpm > 0 && parent.visible
+                                repeat: true
+                                onTriggered: {
+                                    parent.rotation = (parent.rotation + getIconRotationStep(parent.currentRpm)) % 360
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: {
+                                let rpm = root.getFanRpmForRole(modelData)
+                                return rpm < 0 ? "---" : Math.round(rpm).toString()
+                            }
+                            color: root.getFanTextColor(modelData)
+                            font.pixelSize: 14
+                            font.bold: true
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+
+                    Connections {
+                        target: root
+                        function onThemeIndexChanged() { compactFanCanvas.requestPaint() }
+                        function onColorAccentCyanChanged() { compactFanCanvas.requestPaint() }
+                        function onColorAccentPinkChanged() { compactFanCanvas.requestPaint() }
+                        function onColorBgEndChanged() { compactFanCanvas.requestPaint() }
+                        function onCpuFanIconColorChanged() { compactFanCanvas.requestPaint() }
+                        function onGpuFanIconColorChanged() { compactFanCanvas.requestPaint() }
+                        function onWarningThresholdChanged() { compactFanCanvas.requestPaint() }
+                        function onCriticalThresholdChanged() { compactFanCanvas.requestPaint() }
                     }
                 }
             }
@@ -237,16 +318,37 @@ PlasmoidItem {
             onClicked: root.expanded = !root.expanded
             cursorShape: Qt.PointingHandCursor
         }
+
+        Connections {
+            target: root
+            function onThemeIndexChanged() { compactView.repaintFanIcons() }
+            function onColorAccentCyanChanged() { compactView.repaintFanIcons() }
+            function onColorAccentPurpleChanged() { compactView.repaintFanIcons() }
+            function onColorAccentPinkChanged() { compactView.repaintFanIcons() }
+            function onColorBgEndChanged() { compactView.repaintFanIcons() }
+            function onCpuFanIconColorChanged() { compactView.repaintFanIcons() }
+            function onGpuFanIconColorChanged() { compactView.repaintFanIcons() }
+            function onWarningThresholdChanged() { compactView.repaintFanIcons() }
+            function onCriticalThresholdChanged() { compactView.repaintFanIcons() }
+        }
     }
 
     // ==========================================
     // FULL REPRESENTATION
     // ==========================================
     fullRepresentation: Item {
+        id: fullView
         Layout.minimumWidth: 500
-        Layout.minimumHeight: 400
+        Layout.minimumHeight: 450
         Layout.preferredWidth: 550
-        Layout.preferredHeight: 450
+        Layout.preferredHeight: 500
+
+        function requestGraphPaint() {
+            for (let i = 0; i < fanPlotRepeater.count; i++) {
+                let plot = fanPlotRepeater.itemAt(i)
+                if (plot) plot.graphCanvas.requestPaint()
+            }
+        }
 
         // Backdrop gradient to match Utterly Sweet
         Rectangle {
@@ -259,7 +361,7 @@ PlasmoidItem {
             }
             border.color: Qt.rgba(colorAccentPink.r, colorAccentPink.g, colorAccentPink.b, 0.3)
             border.width: 1
-            opacity: themeIndex === 0 ? 0.9 : 0.5
+            opacity: themeIndex === 0 || themeIndex === 3 || themeIndex === 4 || themeIndex === 5 || themeIndex === 6 ? 0.9 : 0.5
         }
 
         ColumnLayout {
@@ -272,60 +374,8 @@ PlasmoidItem {
                 Layout.fillWidth: true
                 spacing: 12
 
-                Item {
-                    width: 32
-                    height: 32
-
-                    property real currentRpm: getMaxFanSpeed()
-
-                    Canvas {
-                        id: fanCanvasFull
-                        anchors.fill: parent
-                        renderStrategy: Canvas.Cooperative
-                        onPaint: {
-                            var ctx = getContext("2d")
-                            ctx.clearRect(0, 0, width, height)
-
-                            var gradient = ctx.createLinearGradient(0, 0, width, height)
-                            gradient.addColorStop(0, colorAccentCyan)
-                            gradient.addColorStop(0.5, colorAccentPurple)
-                            gradient.addColorStop(1, colorAccentPink)
-
-                            var cx = width / 2
-                            var cy = height / 2
-                            var r = width / 2
-
-                            ctx.fillStyle = gradient
-
-                            for (var i = 0; i < 5; i++) {
-                                var a1 = i * (Math.PI * 2 / 5)
-                                var a2 = a1 + (Math.PI * 2 / 9)
-                                ctx.beginPath()
-                                ctx.moveTo(cx, cy)
-                                ctx.arc(cx, cy, r, a1, a2)
-                                ctx.lineTo(cx, cy)
-                                ctx.fill()
-                            }
-                            ctx.beginPath()
-                            ctx.arc(cx, cy, r * 0.2, 0, 2 * Math.PI)
-                            ctx.fillStyle = colorBgEnd || "#1a0b2e"
-                            ctx.fill()
-                        }
-                    }
-
-                    Timer {
-                        interval: kAnimationFpsInterval
-                        running: enableAnimation && parent.currentRpm > 0 && parent.visible
-                        repeat: true
-                        onTriggered: {
-                            let speedFactor = Math.min(1.0, parent.currentRpm / kMaxRpmForSpeedFactor)
-                            parent.rotation = (parent.rotation + 5 + (25 * speedFactor)) % 360
-                        }
-                    }
-                }
-
                 Text {
-                    text: "Fan Monitor"
+                    text: "Acer Nitro Fan Monitor"
                     font.pixelSize: 20
                     font.bold: true
                     font.family: "Inter, Noto Sans, sans-serif"
@@ -333,24 +383,49 @@ PlasmoidItem {
                     Layout.fillWidth: true
                 }
 
-                // Status Badge
-                Rectangle {
-                    color: hasData ? Qt.rgba(colorAccentCyan.r, colorAccentCyan.g, colorAccentCyan.b, 0.15) 
-                                   : Qt.rgba(colorCritical.r, colorCritical.g, colorCritical.b, 0.15)
-                    border.color: hasData ? colorAccentCyan : colorCritical
-                    border.width: 1
-                    radius: 12
-                    Layout.preferredWidth: statusText.width + 24
-                    Layout.preferredHeight: 28
+                ColumnLayout {
+                    Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
-                    Text {
-                        id: statusText
-                        anchors.centerIn: parent
-                        text: hasData ? "Connected" : "No Data"
-                        font.pixelSize: 12
-                        font.bold: true
-                        color: hasData ? colorAccentCyan : colorCritical
+                    Rectangle {
+                        color: hasData ? Qt.rgba(colorAccentCyan.r, colorAccentCyan.g, colorAccentCyan.b, 0.15)
+                                       : Qt.rgba(colorCritical.r, colorCritical.g, colorCritical.b, 0.15)
+                        border.color: hasData ? colorAccentCyan : colorCritical
+                        border.width: 1
+                        radius: 12
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredWidth: statusText.width + 24
+                        Layout.preferredHeight: 28
+
+                        Text {
+                            id: statusText
+                            anchors.centerIn: parent
+                            text: hasData ? "Connected" : "No Data"
+                            font.pixelSize: 12
+                            font.bold: true
+                            color: hasData ? colorAccentCyan : colorCritical
+                        }
                     }
+
+                }
+            }
+
+            RowLayout {
+                visible: lastError !== "" || sensorSources !== ""
+                Layout.fillWidth: true
+                spacing: 0
+
+                Item { Layout.preferredWidth: 34 }
+
+                PlasmaComponents3.Label {
+                    text: lastError
+                          ? lastError
+                          : "Reading from " + sensorSources
+                    color: lastError ? colorCritical : colorTextMuted
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignLeft
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
                 }
             }
 
@@ -365,10 +440,44 @@ PlasmoidItem {
                     font.bold: true
                 }
 
-                PlasmaComponents3.ComboBox {
+                QQC2.ComboBox {
                     id: timeRangeCombo
                     Layout.preferredWidth: 140
                     model: timeRangeOptions.map(option => option.text)
+                    background: Rectangle {
+                        radius: 5
+                        color: root.colorBgEnd
+                        border.color: root.colorAccentPurple
+                        border.width: 1
+                    }
+                    contentItem: Text {
+                        leftPadding: 8
+                        rightPadding: timeRangeCombo.indicator.width + 8
+                        text: timeRangeCombo.displayText
+                        color: root.colorTextMuted
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    delegate: QQC2.ItemDelegate {
+                        width: timeRangeCombo.width
+                        text: modelData
+                        highlighted: timeRangeCombo.highlightedIndex === index
+                        contentItem: Text {
+                            text: parent.text
+                            color: root.colorTextMuted
+                            verticalAlignment: Text.AlignVCenter
+                            leftPadding: 8
+                        }
+                        background: Rectangle {
+                            color: parent.highlighted ? root.colorAccentPurple : root.colorBgEnd
+                            radius: 3
+                        }
+                    }
+                    popup.background: Rectangle {
+                        color: root.colorBgEnd
+                        border.color: root.colorAccentPurple
+                        radius: 5
+                    }
 
                     currentIndex: {
                         for (let i = 0; i < timeRangeOptions.length; i++) {
@@ -382,22 +491,204 @@ PlasmoidItem {
                             timeRange = timeRangeOptions[currentIndex].value
                             plasmoid.configuration.timeRange = timeRange
                             chartNow = Date.now()
-                            gridCanvas.requestPaint()
-                            chartCanvas.requestPaint()
+                            fullView.requestGraphPaint()
                         }
                     }
                 }
 
                 Item { Layout.fillWidth: true }
 
-                PlasmaComponents3.Button {
+                QQC2.Button {
+                    id: refreshButton
                     text: "Refresh"
-                    icon.name: "view-refresh"
+                    implicitHeight: 32
+                    leftPadding: 8
+                    rightPadding: 8
+                    contentItem: RowLayout {
+                        spacing: 5
+                        Text {
+                            text: "↻"
+                            color: root.colorAccentCyan
+                            font.pixelSize: 18
+                            font.bold: true
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                        Text {
+                            text: refreshButton.text
+                            color: root.colorTextMuted
+                            font: refreshButton.font
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                    background: Rectangle {
+                        radius: 5
+                        color: root.colorBgEnd
+                        border.color: root.colorAccentPurple
+                        border.width: refreshButton.down ? 2 : 1
+                    }
                     onClicked: {
                         chartNow = Date.now()
                         updateSensorData()
-                        gridCanvas.requestPaint()
-                        chartCanvas.requestPaint()
+                        fullView.requestGraphPaint()
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+
+                Text {
+                    text: "Fans:"
+                    font.pixelSize: 13
+                    font.bold: true
+                    color: colorAccentPurple
+                }
+
+                QQC2.ComboBox {
+                    id: fanDisplayCombo
+                    Layout.preferredWidth: 140
+                    model: ["Both fans", "CPU fan", "GPU fan"]
+                    currentIndex: fanDisplayMode
+                    background: Rectangle {
+                        radius: 5
+                        color: root.colorBgEnd
+                        border.color: root.colorAccentPurple
+                        border.width: 1
+                    }
+                    contentItem: Text {
+                        leftPadding: 8
+                        rightPadding: fanDisplayCombo.indicator.width + 8
+                        text: fanDisplayCombo.displayText
+                        color: root.colorTextMuted
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    delegate: QQC2.ItemDelegate {
+                        width: fanDisplayCombo.width
+                        text: modelData
+                        highlighted: fanDisplayCombo.highlightedIndex === index
+                        contentItem: Text {
+                            text: parent.text
+                            color: root.colorTextMuted
+                            verticalAlignment: Text.AlignVCenter
+                            leftPadding: 8
+                        }
+                        background: Rectangle {
+                            color: parent.highlighted ? root.colorAccentPurple : root.colorBgEnd
+                            radius: 3
+                        }
+                    }
+                    popup.background: Rectangle {
+                        color: root.colorBgEnd
+                        border.color: root.colorAccentPurple
+                        radius: 5
+                    }
+                    onCurrentIndexChanged: {
+                        fanDisplayMode = currentIndex
+                        plasmoid.configuration.fanDisplayMode = currentIndex
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+
+                Repeater {
+                    model: fanDisplayMode === 0 ? ["CPU", "GPU"]
+                                                 : (fanDisplayMode === 1 ? ["CPU"] : ["GPU"])
+
+                    Rectangle {
+                        required property string modelData
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 44
+                        radius: 8
+                        color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.12)
+                        border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.35)
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 12
+                            anchors.rightMargin: 12
+                            Text {
+                                text: modelData + " fan"
+                                color: root.getFanTextColor(modelData)
+                                font.pixelSize: 13
+                                Layout.fillWidth: true
+                            }
+                            RowLayout {
+                                spacing: 5
+                                layoutDirection: root.isFanIconOnLeft(modelData) ? Qt.LeftToRight : Qt.RightToLeft
+
+                                Item {
+                                    Layout.preferredWidth: 18
+                                    Layout.preferredHeight: 18
+                                    implicitWidth: 18
+                                    implicitHeight: 18
+                                    property real currentRpm: root.getFanRpmForRole(modelData)
+
+                                    Canvas {
+                                        id: cardFanCanvas
+                                        anchors.fill: parent
+                                        renderStrategy: Canvas.Cooperative
+                                        onPaint: {
+                                            let ctx = getContext("2d")
+                                            ctx.clearRect(0, 0, width, height)
+                                            ctx.fillStyle = root.getFanIconColor(modelData).toString()
+                                            let cx = width / 2
+                                            let cy = height / 2
+                                            let r = width / 2
+                                            for (let i = 0; i < 5; i++) {
+                                                let a1 = i * (Math.PI * 2 / 5)
+                                                let a2 = a1 + (Math.PI * 2 / 9)
+                                                ctx.beginPath()
+                                                ctx.moveTo(cx, cy)
+                                                ctx.arc(cx, cy, r, a1, a2)
+                                                ctx.lineTo(cx, cy)
+                                                ctx.fill()
+                                            }
+                                            ctx.beginPath()
+                                            ctx.arc(cx, cy, r * 0.2, 0, 2 * Math.PI)
+                                            ctx.fillStyle = root.colorBgEnd.toString()
+                                            ctx.fill()
+                                        }
+                                    }
+
+                                    Timer {
+                                        interval: kAnimationFpsInterval
+                                        running: enableAnimation && parent.currentRpm > 0 && parent.visible
+                                        repeat: true
+                                        onTriggered: {
+                                            parent.rotation = (parent.rotation + getIconRotationStep(parent.currentRpm)) % 360
+                                        }
+                                    }
+
+                                    Connections {
+                                        target: root
+                                        function onThemeIndexChanged() { cardFanCanvas.requestPaint() }
+                                        function onColorAccentCyanChanged() { cardFanCanvas.requestPaint() }
+                                        function onColorAccentPinkChanged() { cardFanCanvas.requestPaint() }
+                                        function onColorBgEndChanged() { cardFanCanvas.requestPaint() }
+                                        function onCpuFanIconColorChanged() { cardFanCanvas.requestPaint() }
+                                        function onGpuFanIconColorChanged() { cardFanCanvas.requestPaint() }
+                                        function onWarningThresholdChanged() { cardFanCanvas.requestPaint() }
+                                        function onCriticalThresholdChanged() { cardFanCanvas.requestPaint() }
+                                    }
+                                }
+
+                                Text {
+                                    text: {
+                                        let rpm = root.getFanRpmForRole(modelData)
+                                        return rpm < 0 ? "--- RPM" : rpm + " RPM"
+                                    }
+                                    color: root.getFanTextColor(modelData)
+                                    font.pixelSize: 15
+                                    font.bold: true
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -406,7 +697,7 @@ PlasmoidItem {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                Layout.minimumHeight: 250
+                Layout.minimumHeight: 200
                 color: themeIndex === 1 ? "transparent" : Qt.rgba(0, 0, 0, 0.2)
                 border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.4)
                 border.width: themeIndex === 1 ? 0 : 1
@@ -417,203 +708,177 @@ PlasmoidItem {
                     anchors.margins: 16
                     spacing: 8
 
-                    RowLayout {
+                    // One independent chart per selected fan.
+                    Item {
                         Layout.fillWidth: true
-                        Text {
-                            text: "Fan Speed Graph (Max RPM)"
-                            font.pixelSize: 14
-                            font.bold: true
-                            color: colorAccentPurple
-                            Layout.fillWidth: true
-                        }
-                        Item {
-                            width: 70
-                            height: 20
+                        Layout.fillHeight: true
 
-                            property string rpmText: {
-                                if (!hasData) return "--- RPM"
-                                let maxSpeed = getMaxFanSpeed()
-                                return maxSpeed + " RPM"
-                            }
+                        ColumnLayout {
+                            anchors.fill: parent
+                            anchors.bottomMargin: 20
+                            spacing: 6
 
-                            onRpmTextChanged: textCanvasFull.requestPaint()
+                            Repeater {
+                                id: fanPlotRepeater
+                                model: root.getSelectedFanRoles()
 
-                            Canvas {
-                                id: textCanvasFull
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Cooperative
-                                onPaint: {
-                                    var ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-                                    var gradient = ctx.createLinearGradient(0, 0, width, 0)
-                                    gradient.addColorStop(0, colorAccentCyan)
-                                    gradient.addColorStop(0.5, colorAccentPurple)
-                                    gradient.addColorStop(1, colorAccentPink)
+                                delegate: Item {
+                                    id: plotItem
+                                    required property string modelData
+                                    property alias graphCanvas: plotCanvas
+                                    Layout.fillWidth: true
+                                    Layout.fillHeight: true
+                                    Layout.minimumHeight: 75
 
-                                    ctx.fillStyle = gradient
-                                    ctx.font = "bold 16px sans-serif"
-                                    ctx.textBaseline = "middle"
-                                    ctx.fillText(parent.rpmText, 0, height / 2)
+                                    ColumnLayout {
+                                        anchors.fill: parent
+                                        spacing: 2
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.bottomMargin: 8
+                                            Text {
+                                                text: modelData + " fan"
+                                                color: root.getFanTextColor(modelData)
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                                Layout.fillWidth: true
+                                            }
+                                            Text {
+                                                text: {
+                                                    let rpm = getFanRpmForRole(modelData)
+                                                    return rpm < 0 ? "--- RPM" : rpm + " RPM"
+                                                }
+                                                color: root.getFanTextColor(modelData)
+                                                font.pixelSize: 12
+                                                font.bold: true
+                                            }
+                                        }
+
+                                        RowLayout {
+                                            Layout.fillWidth: true
+                                            Layout.fillHeight: true
+                                            Item {
+                                                Layout.preferredWidth: 42
+                                                Layout.fillHeight: true
+                                                Repeater {
+                                                    model: kYAxisSteps + 1
+                                                    Text {
+                                                        text: kMaxRpmScale - index * (kMaxRpmScale / kYAxisSteps)
+                                                        font.pixelSize: 9
+                                                        font.bold: true
+                                                        y: (parent.height / kYAxisSteps) * index - height / 2
+                                                        anchors.right: parent.right
+                                                        anchors.rightMargin: 5
+                                                        color: {
+                                                            let rpm = kMaxRpmScale - index * (kMaxRpmScale / kYAxisSteps)
+                                                            if (rpm >= criticalThreshold) return colorCritical
+                                                            if (rpm >= warningThreshold) return colorWarning
+                                                            return colorAccentCyan
+                                                        }
+                                                    }
+                                                }
+                                            }
+
+                                            Canvas {
+                                                id: plotCanvas
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: true
+                                                renderStrategy: Canvas.Cooperative
+                                                onPaint: {
+                                                    let ctx = getContext("2d")
+                                                    ctx.clearRect(0, 0, width, height)
+                                                    ctx.strokeStyle = Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.36)
+                                                    ctx.lineWidth = 1
+                                                    for (let i = 0; i <= kYAxisSteps; i++) {
+                                                        let y = (height / kYAxisSteps) * i
+                                                        ctx.beginPath()
+                                                        ctx.moveTo(0, y)
+                                                        ctx.lineTo(width, y)
+                                                        ctx.stroke()
+                                                    }
+                                                    let timeDivisors = timeRange * 2
+                                                    for (let i = 0; i <= timeDivisors; i++) {
+                                                        let x = (width / timeDivisors) * i
+                                                        ctx.beginPath()
+                                                        ctx.moveTo(x, 0)
+                                                        ctx.lineTo(x, height)
+                                                        ctx.stroke()
+                                                    }
+
+                                                    for (let threshold of [warningThreshold, criticalThreshold]) {
+                                                        if (threshold <= 0 || threshold >= kMaxRpmScale) continue
+                                                        let y = height - (threshold / kMaxRpmScale) * height
+                                                        ctx.beginPath()
+                                                        ctx.setLineDash([4, 3])
+                                                        ctx.strokeStyle = threshold === warningThreshold ? colorWarning : colorCritical
+                                                        ctx.lineWidth = 1
+                                                        ctx.moveTo(0, y)
+                                                        ctx.lineTo(width, y)
+                                                        ctx.stroke()
+                                                    }
+                                                    ctx.setLineDash([])
+
+                                                    let field = modelData === "CPU" ? "cpu" : "gpu"
+                                                    let seriesColor = root.getFanBaseIconColor(modelData)
+                                                    let now = chartNow
+                                                    let rangeMs = timeRange * 3600 * 1000
+                                                    let segmentOpen = false
+                                                    ctx.beginPath()
+                                                    ctx.lineWidth = 2.5
+                                                    ctx.lineJoin = "round"
+                                                    ctx.strokeStyle = seriesColor
+                                                    for (let i = 0; i < fanHistory.length; i++) {
+                                                        let point = fanHistory[i]
+                                                        let rpm = point[field]
+                                                        if (rpm === undefined || rpm === null || rpm < 0) {
+                                                            segmentOpen = false
+                                                            continue
+                                                        }
+                                                        let ageMs = now - point.time
+                                                        let x = Math.max(0, Math.min(width, width - (ageMs / rangeMs) * width))
+                                                        let y = height - (Math.max(0, Math.min(kMaxRpmScale, rpm)) / kMaxRpmScale) * height
+                                                        if (segmentOpen) ctx.lineTo(x, y)
+                                                        else ctx.moveTo(x, y)
+                                                        segmentOpen = true
+                                                    }
+                                                    ctx.stroke()
+
+                                                    for (let i = 0; i < fanHistory.length; i++) {
+                                                        let point = fanHistory[i]
+                                                        let rpm = point[field]
+                                                        if (rpm === undefined || rpm === null || rpm < 0) continue
+                                                        let ageMs = now - point.time
+                                                        let x = Math.max(0, Math.min(width, width - (ageMs / rangeMs) * width))
+                                                        let y = height - (Math.max(0, Math.min(kMaxRpmScale, rpm)) / kMaxRpmScale) * height
+                                                        ctx.fillStyle = root.getFanDisplayColorForRpm(modelData, rpm).toString()
+                                                        ctx.beginPath()
+                                                        ctx.arc(x, y, 2.3, 0, Math.PI * 2)
+                                                        ctx.fill()
+                                                    }
+                                                }
+
+                                                Connections {
+                                                    target: root
+                                                    function onFanHistoryChanged() { plotCanvas.requestPaint() }
+                                                    function onChartNowChanged() { plotCanvas.requestPaint() }
+                                                }
+                                                Connections {
+                                                    target: timeRangeCombo
+                                                    function onCurrentIndexChanged() { plotCanvas.requestPaint() }
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
 
-                    // CHART COMPONENT
-                    Item {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
-
-                        // Y-AXIS LABELS
-                        Item {
-                            width: 45
-                            anchors.left: parent.left
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 20
-
-                            Repeater {
-                                model: kYAxisSteps + 1  // 5000, 4000, 3000, 2000, 1000, 0
-                                Text {
-                                    text: (kMaxRpmScale - index * (kMaxRpmScale / kYAxisSteps))
-                                    font.pixelSize: 11
-                                    font.bold: true
-                                    y: (parent.height / kYAxisSteps) * index - height / 2
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 8
-                                    color: {
-                                        let rpm = kMaxRpmScale - index * (kMaxRpmScale / kYAxisSteps)
-                                        if (rpm >= criticalThreshold) return colorCritical
-                                        if (rpm >= warningThreshold) return colorWarning
-                                        return colorAccentCyan
-                                    }
-                                }
-                            }
-                        }
-
-                        // CHART CANVAS
-                        Item {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.top: parent.top
-                            anchors.bottom: parent.bottom
-                            anchors.leftMargin: 45
-                            anchors.bottomMargin: 20
-
-                            Canvas {
-                                id: gridCanvas
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Cooperative
-                                onPaint: {
-                                    let ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-
-                                    // Y grid lines
-                                    ctx.strokeStyle = Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.2)
-                                    ctx.lineWidth = 1
-                                    for (let i = 0; i <= kYAxisSteps; i++) {
-                                        let y = (height / kYAxisSteps) * i
-                                        ctx.beginPath()
-                                        ctx.moveTo(0, y)
-                                        ctx.lineTo(width, y)
-                                        ctx.stroke()
-                                    }
-
-                                    // X grid lines (half-hour blocks based on timeRange)
-                                    let timeDivisors = timeRange * 2
-                                    for (let i = 0; i <= timeDivisors; i++) {
-                                        let x = (width / timeDivisors) * i
-                                        ctx.beginPath()
-                                        ctx.moveTo(x, 0)
-                                        ctx.lineTo(x, height)
-                                        ctx.stroke()
-                                    }
-                                }
-                            }
-
-                            Canvas {
-                                id: chartCanvas
-                                anchors.fill: parent
-                                renderStrategy: Canvas.Cooperative
-                                onPaint: {
-                                    let ctx = getContext("2d")
-                                    ctx.clearRect(0, 0, width, height)
-
-                                    if (fanHistory.length < 2) return
-
-                                    let gradient = ctx.createLinearGradient(0, height, 0, 0)
-                                    gradient.addColorStop(0, colorAccentCyan)
-                                    gradient.addColorStop(0.6, colorAccentPurple)
-                                    gradient.addColorStop(1, colorAccentPink)
-
-                                    ctx.strokeStyle = gradient
-                                    ctx.lineWidth = 3
-                                    ctx.lineJoin = "round"
-
-                                    ctx.beginPath()
-
-                                    let now = chartNow
-                                    let rangeMs = timeRange * 3600 * 1000
-
-                                    for (let i = 0; i < fanHistory.length; i++) {
-                                        let pt = fanHistory[i]
-                                        let ageMs = now - pt.time
-                                        // X position based on exact time relative to now
-                                        let x = width - (ageMs / rangeMs) * width
-                                        if (x < 0) x = 0
-
-                                        let normalizedRpm = Math.max(0, Math.min(kMaxRpmScale, pt.rpm))
-                                        let y = height - (normalizedRpm / kMaxRpmScale) * height
-
-                                        if (i === 0) {
-                                            ctx.moveTo(x, y)
-                                        } else {
-                                            ctx.lineTo(x, y)
-                                        }
-                                    }
-                                    ctx.stroke()
-
-                                    // Area fill
-                                    let fillGradient = ctx.createLinearGradient(0, height, 0, 0)
-                                    fillGradient.addColorStop(0, Qt.rgba(colorAccentCyan.r, colorAccentCyan.g, colorAccentCyan.b, 0.0))
-                                    fillGradient.addColorStop(1, Qt.rgba(colorAccentPink.r, colorAccentPink.g, colorAccentPink.b, 0.3))
-
-                                    ctx.lineTo(width, height)
-                                    if (fanHistory.length > 0) {
-                                        let firstPt = fanHistory[0]
-                                        let firstX = width - ((now - firstPt.time) / rangeMs) * width
-                                        if (firstX < 0) firstX = 0
-                                        ctx.lineTo(firstX, height)
-                                    } else {
-                                        ctx.lineTo(0, height)
-                                    }
-
-                                    ctx.closePath()
-                                    ctx.fillStyle = fillGradient
-                                    ctx.fill()
-                                }
-
-                                Connections {
-                                    target: root
-                                    function onFanHistoryChanged() { chartCanvas.requestPaint() }
-                                }
-                                Connections {
-                                    target: timeRangeCombo
-                                    function onCurrentIndexChanged() { 
-                                        gridCanvas.requestPaint()
-                                        chartCanvas.requestPaint() 
-                                    }
-                                }
-                            }
-                        }
-
                         // X-AXIS TIME LABELS
                         Item {
-                            anchors.left: parent.left
-                            anchors.right: parent.right
-                            anchors.bottom: parent.bottom
-                            anchors.leftMargin: 45
-                            height: 20
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 20
 
                             Repeater {
                                 model: timeRange + 1
@@ -627,9 +892,9 @@ PlasmoidItem {
                                     font.bold: true
                                     color: colorTextMuted
                                     x: {
-                                        if (index === 0) return 0
+                                        if (index === 0) return 42
                                         if (index === timeRange) return parent.width - width
-                                        return (parent.width / timeRange) * index - width / 2
+                                        return 42 + ((parent.width - 42) / timeRange) * index - width / 2
                                     }
                                     anchors.bottom: parent.bottom
                                     anchors.bottomMargin: 0
@@ -637,18 +902,30 @@ PlasmoidItem {
                             }
                         }
                     }
-
-                    PlasmaComponents3.Label {
-                        text: lastError
-                        color: colorCritical
-                        visible: lastError !== ""
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                    }
                 }
-            }
+
         }
-    }
+        }
+
+        Connections {
+            target: root
+            function onThemeIndexChanged() {
+                fullView.requestGraphPaint()
+            }
+            function onWarningThresholdChanged() { fullView.requestGraphPaint() }
+            function onCriticalThresholdChanged() { fullView.requestGraphPaint() }
+            function onColorAccentCyanChanged() {
+                fullView.requestGraphPaint()
+            }
+            function onColorAccentPurpleChanged() {
+                fullView.requestGraphPaint()
+            }
+            function onColorAccentPinkChanged() {
+                fullView.requestGraphPaint()
+            }
+            function onCpuFanIconColorChanged() { fullView.requestGraphPaint() }
+            function onGpuFanIconColorChanged() { fullView.requestGraphPaint() }
+        }
 
     // ==========================================
     // TIMERS
@@ -668,12 +945,8 @@ PlasmoidItem {
         engine: "executable"
         connectedSources: []
         onNewData: function(sourceName, data) {
-            disconnectSource("sensors")
-            if (data.stdout && data.stdout.length > kMinSensorOutputLen) {
-                root.parseSensorData(data.stdout)
-            } else {
-                root.clearSensorData("Sensors command failed")
-            }
+            disconnectSource(sourceName)
+            root.parseSensorResult(data.stdout || "")
             root.isUpdating = false
         }
     }
@@ -685,10 +958,10 @@ PlasmoidItem {
         running: expanded
         onTriggered: {
             chartNow = Date.now()
-            chartCanvas.requestPaint()
+            fullView.requestGraphPaint()
 
             if (Object.keys(fanData).length > 0) {
-                addFanSpeed(getMaxFanSpeed(), false)
+                addFanSample(false)
             }
         }
     }
@@ -698,29 +971,29 @@ PlasmoidItem {
     // ==========================================
 
     property bool isUpdating: false
-    property int simulationCounter: 0
 
-    /**
-     * Adds a fan speed data point to the history graph.
-     * Uses time-bucketing to avoid excessive points.
-     * @param {number} speed - RPM value to record.
-     * @param {boolean} forceNewPoint - If true, always creates a new point.
-     */
-    function addFanSpeed(speed, forceNewPoint) {
+    /** Store separate CPU/GPU peak values in one-minute history buckets. */
+    function addFanSample(forceNewPoint) {
         if (typeof forceNewPoint === "undefined") forceNewPoint = false
-
         let now = Date.now()
+        let sample = {
+            cpu: getFanRpmForRole("CPU"),
+            gpu: getFanRpmForRole("GPU"),
+            time: now
+        }
+        if (sample.cpu < 0 && sample.gpu < 0) return
 
         // History retention is independent from the selected viewport.
         // This lets users switch from 2h to 5h/8h without losing older samples.
         if (fanHistory.length === 0 || forceNewPoint || (now - _lastHistoryTime) >= kHistoryBucketMs) {
-            fanHistory.push({ rpm: speed, time: now })
+            fanHistory.push(sample)
             _lastHistoryTime = now
         } else {
-            // Keep the highest RPM seen in the current one-minute bucket.
             let lastIdx = fanHistory.length - 1
-            if (speed > fanHistory[lastIdx].rpm) {
-                fanHistory[lastIdx].rpm = speed
+            for (let role of ["cpu", "gpu"]) {
+                if (sample[role] >= 0 && (fanHistory[lastIdx][role] < 0 || sample[role] > fanHistory[lastIdx][role])) {
+                    fanHistory[lastIdx][role] = sample[role]
+                }
             }
             fanHistory[lastIdx].time = now
         }
@@ -738,47 +1011,37 @@ PlasmoidItem {
     }
 
     /**
-     * Triggers a sensor data update via the 'sensors' CLI command.
-     * Falls back to simulated data if the command is unavailable.
+     * Triggers the read-only sensor manager.
      */
     function updateSensorData() {
         if (isUpdating) return
         isUpdating = true
-
         try {
-            executableDataSource.connectSource("sensors")
+            let scriptUrl = Qt.resolvedUrl("../code/sensor_manager.py")
+            let script = decodeURIComponent(String(scriptUrl).replace(/^file:\/\//, ""))
+            if (!script) throw new Error("Sensor manager script is missing")
+            let quotedScript = "'" + script.replace(/'/g, "'\\''") + "'"
+            executableDataSource.connectSource("PYTHONDONTWRITEBYTECODE=1 python3 " + quotedScript)
         } catch (error) {
-            useSimulatedData()
+            clearSensorData("Sensor manager unavailable: " + error.toString())
             isUpdating = false
         }
     }
 
-    /**
-     * Generates simulated sensor output for testing/demo.
-     * Called as a fallback when real sensors are not available.
-     */
-    function useSimulatedData() {
-        simulationCounter++
-        let baseRpm = 2000
-        let variation = Math.sin(simulationCounter * 0.1) * 800
-        let currentRpm = Math.round(baseRpm + variation)
-
-        let baseTemp = 55
-        let tempVariation = Math.sin(simulationCounter * 0.05) * 15
-        let currentTemp = Math.round(baseTemp + tempVariation)
-
-        let simulatedOutput = `coretemp-isa-0000
-Adapter: ISA adapter
-Package id 0:  +${currentTemp + 10}.0°C  (high = +100.0°C, crit = +100.0°C)
-Core 0:        +${currentTemp}.0°C  (high = +100.0°C, crit = +100.0°C)
-
-asus-isa-000a
-Adapter: ISA adapter
-cpu_fan:     ${currentRpm} RPM
-pwm1:             N/A`
-
-        parseSensorData(simulatedOutput)
-        isUpdating = false
+    function parseSensorResult(output) {
+        try {
+            let result = JSON.parse(output)
+            if (!result || typeof result !== "object") throw new Error("Invalid sensor response")
+            fanData = result.fans || ({})
+            tempData = result.temperatures || ({})
+            sensorSources = (result.sources || []).join(", ")
+            hasData = Object.keys(fanData).length > 0 || Object.keys(tempData).length > 0
+            let errors = (result.errors || []).join("; ")
+            lastError = errors || (hasData ? "" : "No sensor data available")
+            if (Object.keys(fanData).length > 0) addFanSample()
+        } catch (error) {
+            clearSensorData("Invalid sensor response: " + error.toString())
+        }
     }
 
     /**
@@ -791,6 +1054,7 @@ pwm1:             N/A`
         fanData = ({})
         tempData = ({})
         hasData = false
+        sensorSources = ""
         lastError = message || "No sensor data received"
     }
 
@@ -899,14 +1163,7 @@ pwm1:             N/A`
             hasData = Object.keys(newFanData).length > 0 || Object.keys(newTempData).length > 0
             lastError = ""
 
-            // Record peak fan speed to history
-            if (Object.keys(newFanData).length > 0) {
-                let maxFanSpeed = 0
-                for (let fan in newFanData) {
-                    if (newFanData[fan] > maxFanSpeed) maxFanSpeed = newFanData[fan]
-                }
-                addFanSpeed(maxFanSpeed)
-            }
+            if (Object.keys(newFanData).length > 0) addFanSample()
         } catch (error) {
             clearSensorData("Error parsing data: " + error.toString())
         }

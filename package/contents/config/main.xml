@@ -17,6 +17,51 @@
             <label>Show Fan Speeds</label>
             <default>true</default>
         </entry>
+
+        <entry name="fanDisplayMode" type="int">
+            <label>Fans to Display</label>
+            <default>0</default>
+        </entry>
+
+        <entry name="fanSeparator" type="string">
+            <label>Compact Fan Separator</label>
+            <default>&#160;</default>
+        </entry>
+
+        <entry name="hideFanSeparator" type="bool">
+            <label>Hide Compact Fan Separator</label>
+            <default>false</default>
+        </entry>
+
+        <entry name="cpuFanIconSide" type="int">
+            <label>CPU Fan Icon Side</label>
+            <default>0</default>
+        </entry>
+
+        <entry name="gpuFanIconSide" type="int">
+            <label>GPU Fan Icon Side</label>
+            <default>1</default>
+        </entry>
+
+        <entry name="cpuFanIconColor" type="string">
+            <label>CPU Fan Icon Color</label>
+            <default></default>
+        </entry>
+
+        <entry name="gpuFanIconColor" type="string">
+            <label>GPU Fan Icon Color</label>
+            <default></default>
+        </entry>
+
+        <entry name="cpuFanTextColor" type="string">
+            <label>CPU Fan Text Color</label>
+            <default></default>
+        </entry>
+
+        <entry name="gpuFanTextColor" type="string">
+            <label>GPU Fan Text Color</label>
+            <default></default>
+        </entry>
         
         <entry name="fanSpeedUnit" type="string">
             <label>Fan Speed Unit</label>
@@ -50,7 +95,7 @@
         
         <entry name="themeIndex" type="int">
             <label>Widget Theme</label>
-            <default>0</default>
+            <default>3</default>
         </entry>
 
         <entry name="enableAnimation" type="bool">
