@@ -10,6 +10,11 @@ KCM.SimpleKCM {
     property int cfg_updateInterval: 2000
     property alias cfg_showTemperature: showTemperatureCheckBox.checked
     property alias cfg_showFanSpeed: showFanSpeedCheckBox.checked
+    property alias cfg_showFanCards: showFanCardsCheckBox.checked
+    property alias cfg_showFanNames: showFanNamesCheckBox.checked
+    property alias cfg_showCompactRpm: showCompactRpmCheckBox.checked
+    property alias cfg_showGraphFanNames: showGraphFanNamesCheckBox.checked
+    property alias cfg_showGraphRpm: showGraphRpmCheckBox.checked
     property alias cfg_fanDisplayMode: fanDisplayCombo.currentIndex
     property alias cfg_fanSeparator: fanSeparatorField.text
     property alias cfg_hideFanSeparator: hideFanSeparatorCheckBox.checked
@@ -23,6 +28,11 @@ KCM.SimpleKCM {
     property alias cfg_warningThreshold: warningThresholdSpinBox.value
     property alias cfg_criticalThreshold: criticalThresholdSpinBox.value
     property alias cfg_themeIndex: themeComboBox.currentIndex
+    property alias cfg_cornerRoundness: cornerRoundnessSlider.value
+    property alias cfg_buttonStyle: buttonStyleComboBox.currentIndex
+    property alias cfg_graphStyle: graphStyleComboBox.currentIndex
+    property alias cfg_showGraphs: showGraphsCheckBox.checked
+    property alias cfg_showGraphThresholds: graphThresholdsCheckBox.checked
     property alias cfg_enableAnimation: enableAnimationCheckBox.checked
     property alias cfg_temperatureWarning: temperatureWarningSpinBox.value
     property alias cfg_temperatureCritical: temperatureCriticalSpinBox.value
@@ -41,7 +51,71 @@ KCM.SimpleKCM {
             Layout.preferredWidth: 250
             Layout.maximumWidth: 250
             Kirigami.FormData.label: "Widget Theme:"
-            model: ["Utterly Sweet (Solid)", "Clean Window (Transparent)", "Utterly Sweet (Translucent)", "Acer Nitro (Red)", "NVIDIA (Green)", "Dark (Graphite)", "Light (Silver)"]
+            model: ["Utterly Sweet (Solid)", "Clean Window (Transparent)", "Utterly Sweet (Translucent)", "Acer Nitro (Red)", "NVIDIA (Green)", "Dark (Graphite)", "Light (Silver)", "Plasma System (follows KDE theme)"]
+        }
+
+        QQC2.CheckBox {
+            id: showGraphFanNamesCheckBox
+            Kirigami.FormData.label: "Graph Labels:"
+            text: "Show fan names in graphs"
+            checked: true
+        }
+
+        QQC2.CheckBox {
+            id: showGraphRpmCheckBox
+            text: "Show RPM in graphs"
+            checked: true
+        }
+
+        QQC2.CheckBox {
+            id: showCompactRpmCheckBox
+            Kirigami.FormData.label: "Compact View:"
+            text: "Show RPM next to fan icon"
+            checked: true
+        }
+
+        QQC2.ComboBox {
+            id: buttonStyleComboBox
+            Layout.preferredWidth: 250
+            Layout.maximumWidth: 250
+            Kirigami.FormData.label: "Mode Buttons:"
+            model: ["Filled (accent colors)", "Outline", "Flat (system look)"]
+        }
+
+        RowLayout {
+            Kirigami.FormData.label: "Corner Roundness:"
+            Layout.preferredWidth: 250
+            Layout.maximumWidth: 250
+            QQC2.Label { text: "Square" }
+            QQC2.Slider {
+                id: cornerRoundnessSlider
+                Layout.fillWidth: true
+                from: 0
+                to: 100
+                stepSize: 5
+                value: 35
+            }
+            QQC2.Label { text: "Round" }
+        }
+
+        QQC2.ComboBox {
+            id: graphStyleComboBox
+            Layout.preferredWidth: 250
+            Layout.maximumWidth: 250
+            Kirigami.FormData.label: "Graph Style:"
+            model: ["Line with points", "Smooth line with area fill", "KDE Minimal (no grid)", "KDE System Monitor", "Plasma System (flat, theme colors)"]
+        }
+
+        QQC2.CheckBox {
+            id: showGraphsCheckBox
+            Kirigami.FormData.label: "Graph Display:"
+            text: "Show fan graphs"
+        }
+
+        QQC2.CheckBox {
+            id: graphThresholdsCheckBox
+            Kirigami.FormData.label: "Threshold Lines:"
+            text: "Show warning and critical RPM lines"
         }
 
         QQC2.CheckBox {
@@ -58,9 +132,10 @@ KCM.SimpleKCM {
         }
 
         QQC2.SpinBox {
+            leftPadding: Kirigami.Units.largeSpacing
             id: updateIntervalSpinBox
-            Layout.preferredWidth: 110
-            Layout.maximumWidth: 110
+            Layout.preferredWidth: 130
+            Layout.maximumWidth: 130
             Kirigami.FormData.label: "Update Interval (sec):"
             from: 1
             to: 60
@@ -87,8 +162,21 @@ KCM.SimpleKCM {
         }
 
         QQC2.CheckBox {
+            id: showFanCardsCheckBox
+            Kirigami.FormData.label: "Fan Cards:"
+            text: "Show CPU/GPU fan cards at the top"
+            checked: true
+        }
+
+        QQC2.CheckBox {
             id: showFanSpeedCheckBox
-            Kirigami.FormData.label: "Show Fan Speeds:"
+            Kirigami.FormData.label: "Show Fan Speeds (popup):"
+            checked: true
+        }
+
+        QQC2.CheckBox {
+            id: showFanNamesCheckBox
+            Kirigami.FormData.label: "Show Fan Names (popup):"
             checked: true
         }
 
@@ -202,9 +290,10 @@ KCM.SimpleKCM {
         }
 
         QQC2.SpinBox {
+            leftPadding: Kirigami.Units.largeSpacing
             id: warningThresholdSpinBox
-            Layout.preferredWidth: 125
-            Layout.maximumWidth: 125
+            Layout.preferredWidth: 130
+            Layout.maximumWidth: 130
             Kirigami.FormData.label: "Warning Threshold (RPM):"
             from: 500
             to: 10000
@@ -221,9 +310,10 @@ KCM.SimpleKCM {
         }
 
         QQC2.SpinBox {
+            leftPadding: Kirigami.Units.largeSpacing
             id: criticalThresholdSpinBox
-            Layout.preferredWidth: 125
-            Layout.maximumWidth: 125
+            Layout.preferredWidth: 130
+            Layout.maximumWidth: 130
             Kirigami.FormData.label: "Critical Threshold (RPM):"
             from: 1000
             to: 15000
@@ -246,9 +336,10 @@ KCM.SimpleKCM {
         }
 
         QQC2.SpinBox {
+            leftPadding: Kirigami.Units.largeSpacing
             id: temperatureWarningSpinBox
-            Layout.preferredWidth: 105
-            Layout.maximumWidth: 105
+            Layout.preferredWidth: 130
+            Layout.maximumWidth: 130
             Kirigami.FormData.label: "Warning Threshold (°C):"
             from: 40
             to: 100
@@ -265,9 +356,10 @@ KCM.SimpleKCM {
         }
 
         QQC2.SpinBox {
+            leftPadding: Kirigami.Units.largeSpacing
             id: temperatureCriticalSpinBox
-            Layout.preferredWidth: 105
-            Layout.maximumWidth: 105
+            Layout.preferredWidth: 130
+            Layout.maximumWidth: 130
             Kirigami.FormData.label: "Critical Threshold (°C):"
             from: 50
             to: 120
@@ -298,7 +390,7 @@ KCM.SimpleKCM {
 
         QQC2.Label {
             Kirigami.FormData.label: "Version:"
-            text: "2.0.0"
+            text: "2.5.0"
         }
 
         QQC2.Label {

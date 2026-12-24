@@ -9,11 +9,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "package/contents/code"))
 sys.path.insert(0, str(ROOT / "system"))
+sys.path.insert(0, str(ROOT / "advanced"))
 from sensor_backends import SensorUnavailable, decode_fan_rpm, read_acer_ec, read_hwmon
 from sensor_manager import collect
 from sensor_manager import read_published_ec
 from acer_nitro_ec_publisher import decode as decode_published_ec
 from acer_nitro_ec_publisher import check_write_protection, publish
+from fan_control_service import apply_smart, set_mode, set_speed
 MAIN = (ROOT / "package/contents/ui/main.qml").read_text(encoding="utf-8")
 CONFIG = (ROOT / "package/contents/config/main.xml").read_text(encoding="utf-8")
 META = json.loads((ROOT / "package/metadata.json").read_text(encoding="utf-8"))
@@ -150,7 +152,29 @@ class CompactUiRegressionTests(unittest.TestCase):
 
     def test_main_dropdowns_use_widget_theme_colors(self):
         self.assertGreaterEqual(MAIN.count("popup.background: Rectangle"), 2)
-        self.assertGreaterEqual(MAIN.count("border.color: root.colorAccentPurple"), 4)
+        self.assertGreaterEqual(MAIN.count("border.color: root.controlBorder"), 4)
+
+    def test_graph_style_is_independent_and_smooth_area_variant_is_available(self):
+        config = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8")
+        self.assertIn('name="graphStyle" type="int"', CONFIG)
+        self.assertIn('<default>1</default>', CONFIG[CONFIG.index('name="graphStyle"'):])
+        self.assertIn('cfg_graphStyle: graphStyleComboBox.currentIndex', config)
+        self.assertIn('"Line with points", "Smooth line with area fill", "KDE Minimal (no grid)", "KDE System Monitor"', config)
+        self.assertIn('if (graphStyle === 1 && segment.length > 1)', MAIN)
+        self.assertIn('ctx.bezierCurveTo(', MAIN)
+        self.assertIn('ctx.globalAlpha = 0.18', MAIN)
+        self.assertIn('if (graphStyle === 0 || graphStyle === 1)', MAIN)
+        self.assertIn('} else if (systemGraph)', MAIN)
+        self.assertIn('(graphStyle === 3 ? Qt.rgba(colorBgEnd.r', MAIN)
+        self.assertIn('ctx.strokeRect(0.5, 0.5', MAIN)
+        self.assertIn('} else if (systemGraph && segment.length > 1)', MAIN)
+        self.assertIn('ctx.createLinearGradient(0, 0, 0, height)', MAIN)
+        self.assertIn('graphYAxisSteps: systemGraph ? 4 : kYAxisSteps', MAIN)
+        self.assertIn('visible: !root.systemGraph', MAIN)
+        self.assertIn('if (showGraphThresholds)', MAIN)
+        self.assertIn('name="showGraphThresholds" type="bool"', CONFIG)
+        self.assertIn('cfg_showGraphThresholds: graphThresholdsCheckBox.checked', config)
+        self.assertIn('function onGraphStyleChanged()', MAIN)
 
     def test_refresh_icon_and_graph_grid_follow_selected_theme(self):
         self.assertIn('text: "↻"', MAIN)
@@ -160,7 +184,7 @@ class CompactUiRegressionTests(unittest.TestCase):
 
     def test_sensor_status_is_aligned_under_connected_badge(self):
         badge_pos = MAIN.index('text: hasData ? "Connected" : "No Data"')
-        status_row_pos = MAIN.index('Item { Layout.preferredWidth: 34 }')
+        status_row_pos = MAIN.rindex('RowLayout {', badge_pos, MAIN.index('"Reading from " + sensorSources'))
         controls_pos = MAIN.index("// CONTROLS", badge_pos)
         self.assertGreater(status_row_pos, badge_pos)
         self.assertLess(status_row_pos, controls_pos)
@@ -238,7 +262,7 @@ class CompactUiRegressionTests(unittest.TestCase):
 class GraphRegressionTests(unittest.TestCase):
     def test_history_is_independent_of_selected_viewport(self):
         self.assertIn("readonly property int kMaxHistoryHours: 8", MAIN)
-        self.assertIn("readonly property int kMaxHistoryPoints: 480", MAIN)
+        self.assertIn("readonly property int kMaxHistoryPoints: 30000", MAIN)
         self.assertIn("let cutoff = now - (kMaxHistoryHours * 3600 * 1000)", MAIN)
 
     def test_range_switch_does_not_clear_history(self):
@@ -246,6 +270,17 @@ class GraphRegressionTests(unittest.TestCase):
         self.assertIsNotNone(block)
         self.assertNotIn("fanHistory = []", block.group(1))
         self.assertNotIn("clearAndResetHistory", MAIN)
+
+    def test_short_time_ranges_and_legacy_hour_settings_are_supported(self):
+        self.assertIn('{ "value": 15, "text": "15 minutes" }', MAIN)
+        self.assertIn('{ "value": 1, "text": "60 seconds" }', MAIN)
+        self.assertIn('{ "value": 5, "text": "5 minutes" }', MAIN)
+        self.assertIn('{ "value": 10, "text": "10 minutes" }', MAIN)
+        self.assertIn('{ "value": 30, "text": "30 minutes" }', MAIN)
+        self.assertIn('{ "value": 60, "text": "1 hour" }', MAIN)
+        self.assertIn('plasmoid.configuration.timeRangeUnitVersion < 1', MAIN)
+        self.assertIn('plasmoid.configuration.timeRangeUnitVersion = 1', MAIN)
+        self.assertIn('let rangeMs = timeRange * 60 * 1000', MAIN)
 
     def test_chart_clock_is_reactive(self):
         self.assertIn("property real chartNow: Date.now()", MAIN)
@@ -265,21 +300,25 @@ class GraphRegressionTests(unittest.TestCase):
         self.assertIn('id: fanPlotRepeater', MAIN)
         self.assertIn('model: root.getSelectedFanRoles()', MAIN)
         self.assertIn('let seriesColor = root.getFanBaseIconColor(modelData)', MAIN)
-        self.assertIn('root.getFanDisplayColorForRpm(modelData, rpm)', MAIN)
+        self.assertIn('root.getFanDisplayColorForRpm(modelData, point.rpm)', MAIN)
         self.assertIn('ctx.setLineDash([4, 3])', MAIN)
         self.assertIn('threshold === warningThreshold ? colorWarning : colorCritical', MAIN)
         self.assertIn('color: root.getFanTextColor(modelData)', MAIN)
         self.assertNotIn('text: "Fan Speed Graph"', MAIN)
         self.assertIn('return rpm < 0 ? "--- RPM" : rpm + " RPM"', MAIN)
 
+    def test_graph_history_adds_one_point_for_each_sensor_response_only(self):
+        history = MAIN[MAIN.index("function addFanSample(forceNewPoint)"):MAIN.index("function updateSensorData()")]
+        self.assertIn("fanHistory.push(sample)", history)
+        self.assertNotIn("kHistoryBucketMs", MAIN)
+        chart_timer = MAIN[MAIN.index("/** Periodic chart refresh timer"):MAIN.index("// CORE LOGIC")]
+        self.assertNotIn("addFanSample", chart_timer)
+
     def test_panel_and_graph_readouts_obey_fan_selection(self):
         self.assertIn('if (fanDisplayMode === 1) return ["CPU"]', MAIN)
         self.assertIn('if (fanDisplayMode === 2) return ["GPU"]', MAIN)
         self.assertIn('model: root.getSelectedFanRoles()', MAIN)
         self.assertIn('Math.max(fanDisplayMode === 0 ? 165 : 95, compactFanRow.implicitWidth + 8)', MAIN)
-
-    def test_history_uses_one_minute_buckets(self):
-        self.assertIn("readonly property int kHistoryBucketMs: 60000", MAIN)
 
 
 class PackageSanityTests(unittest.TestCase):
@@ -305,11 +344,11 @@ class PackageSanityTests(unittest.TestCase):
         config_ui = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8")
         self.assertIn("Layout.maximumWidth: 250", config_ui)
         self.assertIn("Layout.maximumWidth: 145", config_ui)
-        self.assertIn("Layout.maximumWidth: 125", config_ui)
+        self.assertIn("Layout.maximumWidth: 130", config_ui)
         self.assertIn("Layout.maximumWidth: 230", config_ui)
 
     def test_metadata_version(self):
-        self.assertEqual(META["KPlugin"]["Version"], "2.0.0")
+        self.assertEqual(META["KPlugin"]["Version"], "2.5.0")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
 
     def test_config_xml_is_well_formed(self):
@@ -321,6 +360,112 @@ class PackageSanityTests(unittest.TestCase):
 
 
 class AcerEcBackendTests(unittest.TestCase):
+    def test_advanced_hwmon_driver_is_anchored_to_an515_44_register_map(self):
+        driver = (ROOT / "advanced/driver/acer-nitro-ec-control.c").read_text(encoding="utf-8")
+        self.assertIn('low_reg = channel == 0 ? 0x13 : 0x15', driver)
+        self.assertIn('high_reg = channel == 0 ? 0x14 : 0x16', driver)
+        self.assertIn('cpu_mode_reg = 0x22', driver)
+        self.assertIn('cpu_speed_reg = 0x37', driver)
+        self.assertIn('gpu_mode_reg = 0x21', driver)
+        self.assertIn('gpu_speed_reg = 0x3a', driver)
+        self.assertIn('strstr(model, "AN515-44")', driver)
+        self.assertIn('HWMON_CHANNEL_INFO(fan, HWMON_F_INPUT, HWMON_F_INPUT)', driver)
+        self.assertIn('HWMON_CHANNEL_INFO(pwm', driver)
+        self.assertIn('return ec_write(reg, raw)', driver)
+
+    def test_provider_installer_has_explicit_service_and_driver_choices(self):
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("--service", installer)
+        self.assertIn("--advanced-driver", installer)
+        self.assertIn("attempting the read-only EC service as a fallback", installer)
+        self.assertIn("Both providers failed", installer)
+        self.assertIn("Advanced driver is already loaded. Refreshing the control service files", installer)
+        self.assertIn("Advanced driver is loaded but its control service is not active", installer)
+
+    def test_provider_switch_validates_before_stopping_the_current_provider(self):
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        service_install = installer.index('"$script_dir/system/install-readonly-ec-reader.sh"')
+        advanced_remove = installer.index('"$script_dir/advanced/remove-hwmon-control-driver.sh"', service_install)
+        self.assertLess(service_install, advanced_remove)
+
+        advanced = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        dkms_install = advanced.index('dkms install -m "$package"')
+        stop_reader = advanced.index('"$script_dir/../system/remove-readonly-ec-reader.sh"')
+        module_load = advanced.index('modprobe acer-nitro-ec-control')
+        self.assertLess(dkms_install, stop_reader)
+        self.assertLess(stop_reader, module_load)
+
+    def test_installers_report_recovery_steps_for_common_failures(self):
+        advanced = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        readonly = (ROOT / "system/install-readonly-ec-reader.sh").read_text(encoding="utf-8")
+        self.assertIn("Unsupported laptop model", advanced)
+        self.assertIn("matching kernel headers", advanced)
+        self.assertIn("retrying once with GCC", advanced)
+        self.assertIn("Secure Boot is enabled", advanced)
+        self.assertIn("attempting the safe read-only load (write_support=0)", readonly)
+        self.assertIn("mount -t debugfs", readonly)
+
+    def test_advanced_installer_uses_driver_source_bundled_in_project(self):
+        installer = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text()
+        self.assertIn('driver_dir=$script_dir/driver', installer)
+        self.assertIn('install -o root -g root -m 0644 "$driver_dir/acer-nitro-ec-control.c"', installer)
+        self.assertIn("complete project checkout or source archive", installer)
+
+    def test_manual_fan_sliders_support_independent_wheel_adjustment(self):
+        self.assertIn('adjustManualFanSpeed("cpu", event.angleDelta.y > 0 ? 1 : -1)', MAIN)
+        self.assertIn('adjustManualFanSpeed("gpu", event.angleDelta.y > 0 ? 1 : -1)', MAIN)
+        self.assertIn('current + direction * 5', MAIN)
+        self.assertIn('fanControlMode !== "manual"', MAIN)
+        driver_installer = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        self.assertIn('/lib/modules/$kernel/build', driver_installer)
+        self.assertIn('dkms build', driver_installer)
+        self.assertIn('pwm1', driver_installer)
+
+    def test_advanced_modes_and_speed_range_use_fake_hwmon(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hwmon = Path(directory)
+            for name, value in {
+                "pwm1_enable": "2", "pwm2_enable": "2", "pwm1": "51", "pwm2": "51",
+                "temp1_input": "75000", "temp2_input": "82000", "temp3_input": "75000",
+            }.items():
+                (hwmon / name).write_text(value, encoding="ascii")
+            set_mode(hwmon, "manual")
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "1")
+            self.assertEqual((hwmon / "pwm2_enable").read_text(), "1")
+            set_speed(hwmon, "cpu", 65)
+            self.assertEqual(int((hwmon / "pwm1").read_text()), round(65 * 255 / 100))
+            apply_smart(hwmon)
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "1")
+            self.assertEqual((hwmon / "pwm2_enable").read_text(), "0")
+            self.assertGreaterEqual(int((hwmon / "pwm1").read_text()), round(20 * 255 / 100))
+            with self.assertRaises(ValueError):
+                set_speed(hwmon, "cpu", 19)
+            with self.assertRaises(ValueError):
+                set_speed(hwmon, "gpu", 60)
+
+    def test_smart_mode_returns_to_factory_when_temperature_is_invalid(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hwmon = Path(directory)
+            for name, value in {
+                "pwm1_enable": "1", "pwm2_enable": "1",
+                "temp1_input": "255000", "temp2_input": "invalid",
+            }.items():
+                (hwmon / name).write_text(value, encoding="ascii")
+            apply_smart(hwmon)
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "2")
+            self.assertEqual((hwmon / "pwm2_enable").read_text(), "2")
+
+    def test_plasmoid_exposes_only_the_requested_advanced_controls(self):
+        self.assertIn('text: "Manual Fan Speed Control"', MAIN)
+        for label in ('"Factory (Quiet)"', '"Smart Autofan"', '"TURBO (100%)"'):
+            self.assertIn(label, MAIN)
+        self.assertIn('from: 20', MAIN)
+        self.assertIn('to: 100', MAIN)
+        self.assertIn('getTemperatureColor(', MAIN)
+        self.assertIn('root.getFanBaseIconColor("CPU")', MAIN)
+        self.assertIn('root.getFanBaseIconColor("GPU")', MAIN)
+        self.assertIn('Qt.resolvedUrl("../code/sensor_manager.py")', MAIN)
+
     def test_verified_low_then_high_byte_order(self):
         data = bytearray(256)
         data[0x13], data[0x14] = 0x2C, 0x0B
@@ -430,6 +575,50 @@ class AcerEcBackendTests(unittest.TestCase):
         self.assertIn('model: ["Both fans", "CPU fan", "GPU fan"]', MAIN)
         self.assertIn('getFanRpmForRole(modelData)', MAIN)
         self.assertIn('name="fanDisplayMode"', CONFIG)
+
+
+class Round2Tests(unittest.TestCase):
+    def test_plasma_system_theme_and_graph(self):
+        self.assertIn("themeIndex === 7 ? Kirigami.Theme.backgroundColor", MAIN)
+        self.assertIn("graphStyle === 4", MAIN)
+        cfg = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
+        self.assertIn("Plasma System (follows KDE theme)", cfg)
+        self.assertIn("Plasma System (flat, theme colors)", cfg)
+
+    def test_new_display_options_declared_everywhere(self):
+        xml = (ROOT / "package/contents/config/main.xml").read_text()
+        cfg = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
+        for name in ("showCompactRpm", "showGraphFanNames", "showGraphRpm", "showFanCards"):
+            self.assertIn(f'name="{name}"', xml)
+            self.assertIn(f"cfg_{name}", cfg)
+            self.assertIn(name, MAIN)
+
+    def test_installer_keeps_shared_runtime_dir(self):
+        script = (ROOT / "system/remove-readonly-ec-reader.sh").read_text()
+        self.assertNotIn("rm -rf /run/acer-nitro-fan-monitor", script)
+
+    def test_restart_script_present(self):
+        self.assertTrue((ROOT / "restart-plasma.sh").is_file())
+        self.assertIn("restart-plasma.sh", (ROOT / "install.sh").read_text())
+
+    def test_openrc_and_runit_services_present_and_wired(self):
+        for rel in (
+            "tools/init-helpers.sh",
+            "system/openrc/acer-nitro-ec-reader",
+            "system/runit/acer-nitro-ec-reader/run",
+            "advanced/openrc/acer-nitro-fan-control",
+            "advanced/runit/acer-nitro-fan-control/run",
+        ):
+            self.assertTrue((ROOT / rel).is_file(), f"Missing {rel}")
+        self.assertIn("openrc)", SERVICE_INSTALLER)
+        self.assertIn("runit)", SERVICE_INSTALLER)
+        control_installer = (ROOT / "advanced/install-control-service.sh").read_text(encoding="utf-8")
+        self.assertIn("openrc)", control_installer)
+        self.assertIn("runit)", control_installer)
+        publisher = (ROOT / "system/acer_nitro_ec_publisher.py").read_text(encoding="utf-8")
+        self.assertIn("os.makedirs(directory", publisher)
+        control_service = (ROOT / "advanced/fan_control_service.py").read_text(encoding="utf-8")
+        self.assertIn("_apply_control_permissions", control_service)
 
 
 if __name__ == "__main__":
