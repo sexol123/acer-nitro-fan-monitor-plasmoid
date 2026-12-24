@@ -14,6 +14,12 @@ All values are measured from real sensors, never simulated.
 
 > **Status:** developed and verified on **Acer Nitro AN515-44** only. See [Supported models](#supported-models).
 
+## Preview
+
+| Acer Nitro (Red) | NVIDIA (Green) |
+| :---: | :---: |
+| ![Acer Nitro Red theme](Screenshot_1.png) | ![NVIDIA Green theme](Screenshot_2.png) |
+
 ---
 
 ## Credits and what this is based on
