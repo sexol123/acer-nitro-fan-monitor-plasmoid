@@ -8,6 +8,7 @@ import org.kde.plasma.extras as PlasmaExtras
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.core as PlasmaCore
 import org.kde.plasma.plasma5support as P5Support
+import org.kde.plasma.workspace.osd as PlasmaOsd
 
 PlasmoidItem {
     id: root
@@ -265,7 +266,11 @@ PlasmoidItem {
         if (showFanSpeed) {
             for (let role of getSelectedFanRoles()) {
                 let rpm = getFanRpmForRole(role)
-                if (rpm >= 0) tooltip += `${role} fan: ${rpm} ${fanSpeedUnit}\n`
+                if (rpm >= 0) {
+                    let suffix = (fanControlMode === "manual" && controlProviderAvailable)
+                                 ? ` (${role === "CPU" ? cpuManualPercent : gpuManualPercent}%)` : ""
+                    tooltip += `${role} fan: ${rpm} ${fanSpeedUnit}${suffix}\n`
+                }
             }
         }
         if (showTemperature) {
@@ -392,9 +397,27 @@ PlasmoidItem {
             }
         }
 
+        function compactFanAtX(px) {
+            let roles = root.getSelectedFanRoles()
+            if (roles.length === 0) return ""
+            if (roles.length === 1) return roles[0].toLowerCase()
+            let secondItem = compactFanRepeater.itemAt(1)
+            if (secondItem) {
+                let splitX = secondItem.mapToItem(compactView, 0, 0).x
+                return px < splitX ? roles[0].toLowerCase() : roles[1].toLowerCase()
+            }
+            return px < compactView.width / 2 ? roles[0].toLowerCase() : roles[1].toLowerCase()
+        }
+
         MouseArea {
             anchors.fill: parent
             onClicked: root.expanded = !root.expanded
+            onWheel: function(wheel) {
+                let fan = compactView.compactFanAtX(wheel.x)
+                if (root.stepFanWheel(fan, wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                    wheel.accepted = true
+                }
+            }
             cursorShape: Qt.PointingHandCursor
         }
 
@@ -705,6 +728,16 @@ PlasmoidItem {
                         color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.12)
                         border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.35)
 
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.NoButton
+                            onWheel: function(wheel) {
+                                if (root.stepFanWheel(modelData.toLowerCase(), wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                    wheel.accepted = true
+                                }
+                            }
+                        }
+
                         RowLayout {
                             anchors.fill: parent
                             anchors.leftMargin: 12
@@ -812,6 +845,17 @@ PlasmoidItem {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             color: "transparent"
+
+                            MouseArea {
+                                anchors.fill: parent
+                                enabled: modelData === "CPU" || modelData === "GPU"
+                                acceptedButtons: Qt.NoButton
+                                onWheel: function(wheel) {
+                                    if (root.stepFanWheel(modelData.toLowerCase(), wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                        wheel.accepted = true
+                                    }
+                                }
+                            }
 
                             ColumnLayout {
                                 anchors.fill: parent
@@ -935,24 +979,42 @@ PlasmoidItem {
                         QQC2.Slider {
                             id: cpuSpeedSlider
                             Layout.fillWidth: true
+                            implicitHeight: 24
+                            Layout.preferredHeight: 24
+                            Layout.minimumHeight: 24
                             from: 20
                             to: 100
                             stepSize: 1
-                            value: root.cpuManualPercent
+                            live: true
                             onMoved: root.cpuManualPercent = Math.round(value)
                             onPressedChanged: {
-                                root.controlInteractionActive = pressed
-                                if (!pressed) root.requestControl("speed", "", "cpu", value)
+                                root.controlInteractionActive = pressed || gpuSpeedSlider.pressed
+                                if (!pressed) {
+                                    let rounded = Math.round(value)
+                                    root.cpuManualPercent = rounded
+                                    root.requestControl("speed", "", "cpu", rounded)
+                                }
                             }
-                            WheelHandler {
-                                onWheel: function(event) {
-                                    root.adjustManualFanSpeed("cpu", event.angleDelta.y > 0 ? 1 : -1)
-                                    event.accepted = true
+                            Binding {
+                                target: cpuSpeedSlider
+                                property: "value"
+                                value: root.cpuManualPercent
+                                when: !cpuSpeedSlider.pressed
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                onWheel: function(wheel) {
+                                    if (root.stepFanWheel("cpu", wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                        wheel.accepted = true
+                                    }
                                 }
                             }
                             background: Rectangle {
                                 x: cpuSpeedSlider.leftPadding
                                 y: cpuSpeedSlider.topPadding + cpuSpeedSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 160
+                                implicitHeight: 4
                                 width: cpuSpeedSlider.availableWidth
                                 height: 4
                                 radius: 2
@@ -967,6 +1029,8 @@ PlasmoidItem {
                             handle: Rectangle {
                                 x: cpuSpeedSlider.leftPadding + cpuSpeedSlider.visualPosition * (cpuSpeedSlider.availableWidth - width)
                                 y: cpuSpeedSlider.topPadding + cpuSpeedSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 16
+                                implicitHeight: 16
                                 width: 16
                                 height: 16
                                 radius: 8
@@ -982,24 +1046,42 @@ PlasmoidItem {
                         QQC2.Slider {
                             id: gpuSpeedSlider
                             Layout.fillWidth: true
+                            implicitHeight: 24
+                            Layout.preferredHeight: 24
+                            Layout.minimumHeight: 24
                             from: 20
                             to: 100
                             stepSize: 1
-                            value: root.gpuManualPercent
+                            live: true
                             onMoved: root.gpuManualPercent = Math.round(value)
                             onPressedChanged: {
-                                root.controlInteractionActive = pressed
-                                if (!pressed) root.requestControl("speed", "", "gpu", value)
+                                root.controlInteractionActive = pressed || cpuSpeedSlider.pressed
+                                if (!pressed) {
+                                    let rounded = Math.round(value)
+                                    root.gpuManualPercent = rounded
+                                    root.requestControl("speed", "", "gpu", rounded)
+                                }
                             }
-                            WheelHandler {
-                                onWheel: function(event) {
-                                    root.adjustManualFanSpeed("gpu", event.angleDelta.y > 0 ? 1 : -1)
-                                    event.accepted = true
+                            Binding {
+                                target: gpuSpeedSlider
+                                property: "value"
+                                value: root.gpuManualPercent
+                                when: !gpuSpeedSlider.pressed
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                onWheel: function(wheel) {
+                                    if (root.stepFanWheel("gpu", wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                        wheel.accepted = true
+                                    }
                                 }
                             }
                             background: Rectangle {
                                 x: gpuSpeedSlider.leftPadding
                                 y: gpuSpeedSlider.topPadding + gpuSpeedSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 160
+                                implicitHeight: 4
                                 width: gpuSpeedSlider.availableWidth
                                 height: 4
                                 radius: 2
@@ -1014,6 +1096,8 @@ PlasmoidItem {
                             handle: Rectangle {
                                 x: gpuSpeedSlider.leftPadding + gpuSpeedSlider.visualPosition * (gpuSpeedSlider.availableWidth - width)
                                 y: gpuSpeedSlider.topPadding + gpuSpeedSlider.availableHeight / 2 - height / 2
+                                implicitWidth: 16
+                                implicitHeight: 16
                                 width: 16
                                 height: 16
                                 radius: 8
@@ -1526,14 +1610,73 @@ PlasmoidItem {
     property int cpuManualPercent: 20
     property int gpuManualPercent: 20
 
+    property var wheelAccumulators: ({})
+
+    function showWheelOsd(fan, percent, note) {
+        if (root.expanded) return
+        let role = fan === "gpu" ? "GPU" : "CPU"
+        let rpm = root.getFanRpmForRole(role)
+        wheelOsdDialog.icon = "speedometer-symbolic"
+        if (note && note.length > 0) {
+            wheelOsdDialog.showingProgress = false
+            wheelOsdDialog.osdAdditionalText = ""
+            wheelOsdDialog.osdValue = role + " Fan · " + note
+        } else {
+            wheelOsdDialog.showingProgress = true
+            wheelOsdDialog.osdMaxValue = 100
+            wheelOsdDialog.osdAdditionalText = rpm >= 0 ? `${role} Fan · ${rpm} ${fanSpeedUnit}` : `${role} Fan`
+            wheelOsdDialog.osdValue = percent
+        }
+        wheelOsdDialog.visible = true
+        wheelOsdTimer.restart()
+    }
+
+    Timer {
+        id: wheelOsdTimer
+        interval: wheelOsdDialog.timeout
+        repeat: false
+        onTriggered: wheelOsdDialog.visible = false
+    }
+
+    PlasmaOsd.Osd {
+        id: wheelOsdDialog
+        visible: false
+    }
+
+    function stepFanWheel(fan, deltaY, deltaX, inverted) {
+        if (fan !== "cpu" && fan !== "gpu") return false
+        if (!controlProviderAvailable) return false
+        if (fanControlMode !== "manual") {
+            if (!root.expanded) showWheelOsd(fan, 0, "Manual mode is off (" + fanControlMode + ")")
+            return false
+        }
+        let raw = (deltaY || -deltaX) * (inverted ? -1 : 1)
+        if (!raw) return false
+        let acc = (wheelAccumulators[fan] || 0) + raw
+        while (acc >= 120) {
+            acc -= 120
+            adjustManualFanSpeed(fan, 1)
+        }
+        while (acc <= -120) {
+            acc += 120
+            adjustManualFanSpeed(fan, -1)
+        }
+        wheelAccumulators[fan] = acc
+        return true
+    }
+
     function adjustManualFanSpeed(fan, direction) {
         if (fanControlMode !== "manual" || (direction !== -1 && direction !== 1)) return
         let current = fan === "cpu" ? cpuManualPercent : gpuManualPercent
         let next = Math.max(20, Math.min(100, current + direction * 5))
-        if (next === current) return
+        if (next === current) {
+            showWheelOsd(fan, current, "")
+            return
+        }
         if (fan === "cpu") cpuManualPercent = next
         else if (fan === "gpu") gpuManualPercent = next
         else return
+        showWheelOsd(fan, next, "")
         requestControl("speed", "", fan, next)
     }
 
@@ -1564,7 +1707,12 @@ PlasmoidItem {
 
     function requestControl(action, value, fan, percent) {
         if (controlRequestPending) {
-            if (action !== "status") queuedControlRequest = ({ action: action, value: value, fan: fan, percent: percent })
+            if (action !== "status") {
+                let entry = { action: action, value: value, fan: fan, percent: percent }
+                let updated = queuedControlRequests.filter(item => !(item.action === action && item.fan === fan))
+                updated.push(entry)
+                queuedControlRequests = updated
+            }
             return
         }
         let args = ""
@@ -1588,28 +1736,34 @@ PlasmoidItem {
 
     function handleControlResult(output) {
         controlRequestPending = false
-        let queued = queuedControlRequest
-        queuedControlRequest = null
+        let hasQueuedCpuSpeed = queuedControlRequests.some(item => item.action === "speed" && item.fan === "cpu")
+        let hasQueuedGpuSpeed = queuedControlRequests.some(item => item.action === "speed" && item.fan === "gpu")
         try {
             let result = JSON.parse(output)
             if (!result || result.ok !== true) throw new Error(result && result.error ? result.error : "Invalid fan control response")
             controlProviderAvailable = true
             fanControlError = ""
             fanControlMode = result.mode || "unknown"
-            if (result.cpu_speed !== null && result.cpu_speed !== undefined) cpuManualPercent = result.cpu_speed
-            if (result.gpu_speed !== null && result.gpu_speed !== undefined) gpuManualPercent = result.gpu_speed
+            if (!controlInteractionActive && !hasQueuedCpuSpeed && result.cpu_speed !== null && result.cpu_speed !== undefined)
+                cpuManualPercent = Math.max(20, Math.min(100, result.cpu_speed))
+            if (!controlInteractionActive && !hasQueuedGpuSpeed && result.gpu_speed !== null && result.gpu_speed !== undefined)
+                gpuManualPercent = Math.max(20, Math.min(100, result.gpu_speed))
             controlStatus = result
         } catch (error) {
             controlProviderAvailable = false
             fanControlError = error.toString()
             controlStatus = ({})
         }
-        if (queued) requestControl(queued.action, queued.value, queued.fan, queued.percent)
+        if (queuedControlRequests.length > 0) {
+            let next = queuedControlRequests[0]
+            queuedControlRequests = queuedControlRequests.slice(1)
+            requestControl(next.action, next.value, next.fan, next.percent)
+        }
     }
 
     property bool controlRequestPending: false
     property bool controlInteractionActive: false
-    property var queuedControlRequest: null
+    property var queuedControlRequests: []
     property var controlStatus: ({})
 
     /** Store one CPU/GPU sample for every successful sensor response. */
