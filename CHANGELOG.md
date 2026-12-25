@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.5.1] - 2026-12-25
+
+- Fixed manual CPU/GPU sliders not moving or applying speed (gave `Slider` non-zero `implicitHeight` and used conditional `Binding` + per-fan request queue so drags and status polls never conflict).
+- Added mouse-wheel / touchpad speed adjustment (`±5%`) directly on the compact panel fans, popup fan cards, and temperature fan columns, alongside the manual sliders.
+- Added native KDE Plasma OSD feedback (`org.kde.plasma.workspace.osd` `Osd`) when scrolling on the panel widget.
+
 ## [2.5.0] - 2026-12-24
 
 - Wired "Show Fan Speeds" / "Show Fan Names" to cards, graphs and compact view; added options to hide fan names and RPM in graphs, RPM in the compact view, and the top fan cards.

@@ -348,7 +348,7 @@ class PackageSanityTests(unittest.TestCase):
         self.assertIn("Layout.maximumWidth: 230", config_ui)
 
     def test_metadata_version(self):
-        self.assertEqual(META["KPlugin"]["Version"], "2.5.0")
+        self.assertEqual(META["KPlugin"]["Version"], "2.5.1")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
 
     def test_config_xml_is_well_formed(self):
@@ -412,8 +412,9 @@ class AcerEcBackendTests(unittest.TestCase):
         self.assertIn("complete project checkout or source archive", installer)
 
     def test_manual_fan_sliders_support_independent_wheel_adjustment(self):
-        self.assertIn('adjustManualFanSpeed("cpu", event.angleDelta.y > 0 ? 1 : -1)', MAIN)
-        self.assertIn('adjustManualFanSpeed("gpu", event.angleDelta.y > 0 ? 1 : -1)', MAIN)
+        self.assertIn('stepFanWheel("cpu"', MAIN)
+        self.assertIn('stepFanWheel("gpu"', MAIN)
+        self.assertIn('compactFanAtX(', MAIN)
         self.assertIn('current + direction * 5', MAIN)
         self.assertIn('fanControlMode !== "manual"', MAIN)
         driver_installer = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
@@ -619,6 +620,14 @@ class Round2Tests(unittest.TestCase):
         self.assertIn("os.makedirs(directory", publisher)
         control_service = (ROOT / "advanced/fan_control_service.py").read_text(encoding="utf-8")
         self.assertIn("_apply_control_permissions", control_service)
+
+    def test_manual_sliders_have_nonzero_hit_height_and_non_snapping_binding(self):
+        self.assertGreaterEqual(MAIN.count("implicitHeight: 24"), 2)
+        self.assertGreaterEqual(MAIN.count("target: cpuSpeedSlider"), 1)
+        self.assertGreaterEqual(MAIN.count("target: gpuSpeedSlider"), 1)
+        self.assertIn("queuedControlRequests", MAIN)
+        self.assertIn("wheelOsdDialog", MAIN)
+        self.assertIn("showWheelOsd(", MAIN)
 
 
 if __name__ == "__main__":

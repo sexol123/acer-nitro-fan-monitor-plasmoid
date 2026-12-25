@@ -112,8 +112,8 @@ Re-running `./install.sh` is safe: it refreshes the files of an already installe
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.0.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.0.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.1.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.1.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide.

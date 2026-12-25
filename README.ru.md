@@ -112,8 +112,8 @@ cd acer-nitro-fan-monitor-plasmoid
 ### Только виджет (без сервисов датчиков)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.0.plasmoid   # первая установка
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.0.plasmoid   # обновление
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.1.plasmoid   # первая установка
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.1.plasmoid   # обновление
 ```
 
 Виджет покажет то, что отдают hwmon / lm-sensors.
