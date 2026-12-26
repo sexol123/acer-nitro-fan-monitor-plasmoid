@@ -1,5 +1,6 @@
 [Unit]
 Description=Bounded Acer Nitro AN515-44 fan control service
+Documentation=https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid
 After=systemd-modules-load.service
 
 [Service]

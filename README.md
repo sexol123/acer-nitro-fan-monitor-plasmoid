@@ -7,10 +7,10 @@ A KDE Plasma 6 widget that shows **CPU / GPU fan speed (RPM)** and **temperature
 All values are measured from real sensors, never simulated.
 
 - Compact panel view (icons + RPM) and a full popup with cards, temperatures, controls and graphs
-- 7 themes (Acer Nitro red, NVIDIA green, graphite, silver, Utterly Sweet variants…) and 4 graph styles, including *KDE System Monitor* that follows the selected theme colors
+- 8 themes (Acer Nitro red, NVIDIA green, graphite, silver, Utterly Sweet variants, and *Plasma System* following your KDE palette) and 5 graph styles, including *KDE System Monitor* and *Plasma System*
 - Switchable labels: fan cards, fan names, RPM — independently in the compact view, in cards and in graphs
 - Warning / critical RPM thresholds that recolor icons, text and graph points
-- Optional fan rotation animation, configurable icon and text colors per fan
+- Fan rotation animation (enabled by default), configurable icon and text colors per fan
 
 > **Status:** developed and verified on **Acer Nitro AN515-44** only. See [Supported models](#supported-models).
 
@@ -112,8 +112,8 @@ Re-running `./install.sh` is safe: it refreshes the files of an already installe
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.2.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.2.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.3.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.3.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
@@ -154,10 +154,10 @@ sudo python3 advanced/fan_control_service.py
 
 ## Using the widget
 
-- **Panel:** fan icon(s) with RPM. Hover for a tooltip.
+- **Panel:** fan icon(s) with RPM. Hover for a tooltip; in manual mode, scroll the mouse wheel / touchpad over a fan icon to adjust its speed (`±5%`) with native Plasma OSD feedback.
 - **Popup:** fan cards, temperatures, control panel, graphs. Choose time range (60 seconds – 8 hours) and which fans to show.
 - **Fan modes** (Provider 2): *Factory (Quiet)* — firmware auto curve; *Smart Autofan* — below 72 °C firmware auto, 72–82 °C linear 20→100 %, from 82 °C Turbo; *TURBO (100%)* — full speed.
-- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 %). Mode buttons are disabled while manual mode is on.
+- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 % on sliders, fan cards, or temperature columns). Mode buttons are disabled while manual mode is on.
 
 ### Settings
 
@@ -165,7 +165,9 @@ sudo python3 advanced/fan_control_service.py
 
 | Setting | Effect |
 | --- | --- |
-| Widget theme, Graph style | Look of widget and graphs |
+| Widget theme, Graph style | Look of widget and graphs (8 themes, 5 graph styles) |
+| Mode buttons, Corner roundness | Button style (Filled / Outline / Flat) and corner radius |
+| Fan animation | Toggle fan icon rotation (enabled by default) |
 | Show fan graphs / thresholds | Graphs and dashed warning/critical lines |
 | Show fan names in graphs, Show RPM in graphs | Hide the text above each graph |
 | Show RPM next to fan icon | Hide the number in the compact panel view |

@@ -348,8 +348,14 @@ class PackageSanityTests(unittest.TestCase):
         self.assertIn("Layout.maximumWidth: 230", config_ui)
 
     def test_metadata_version(self):
-        self.assertEqual(META["KPlugin"]["Version"], "2.5.2")
+        version = META["KPlugin"]["Version"]
+        self.assertEqual(version, "2.5.3")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
+        self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
+        self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
+        self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "README.ru.md").read_text(encoding="utf-8"))
+        self.assertIn(f"## [{version}]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
 
     def test_config_xml_is_well_formed(self):
         ET.fromstring(CONFIG)

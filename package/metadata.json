@@ -7,11 +7,11 @@
             }
         ],
         "Category": "System Information",
-        "Description": "Read-only Acer Nitro CPU and GPU fan monitoring",
+        "Description": "Acer Nitro CPU/GPU fan monitoring and optional fan control",
         "Icon": "computer",
         "Id": "com.sexol123.acernitrofanmonitor",
         "Name": "Acer Nitro Fan Monitor Plasmoid",
-        "Version": "2.5.2"
+        "Version": "2.5.3"
     },
     "KPackageStructure": "Plasma/Applet",
     "X-Plasma-API-Minimum-Version": "6.0",

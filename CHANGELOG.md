@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.5.3] - 2026-12-26
+
+- Switched the in-widget installer command and `README.md` / `README.ru.md` clone instructions to target the `main` branch.
+- Improved setup card contrast across light and dark themes (button text contrast on `Install in Terminal` and `controlFill` command box background) and added `$HOME/acer-nitro-fan-monitor-plasmoid/install.sh` lookup in `launchProviderInstaller()`.
+- Updated `README.md`, `README.ru.md`, `metadata.json`, and `acer-nitro-fan-control.service` documentation/links; added cross-file version consistency checks in regression tests.
+
 ## [2.5.2] - 2026-12-26
 
 - Enabled fan rotation animation by default (`enableAnimation: true`).
