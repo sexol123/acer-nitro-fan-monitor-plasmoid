@@ -134,6 +134,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             leftPadding: Kirigami.Units.largeSpacing
+            topPadding: 0
+            bottomPadding: 0
             id: updateIntervalSpinBox
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
@@ -292,6 +294,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             leftPadding: Kirigami.Units.largeSpacing
+            topPadding: 0
+            bottomPadding: 0
             id: warningThresholdSpinBox
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
@@ -312,6 +316,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             leftPadding: Kirigami.Units.largeSpacing
+            topPadding: 0
+            bottomPadding: 0
             id: criticalThresholdSpinBox
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
@@ -338,6 +344,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             leftPadding: Kirigami.Units.largeSpacing
+            topPadding: 0
+            bottomPadding: 0
             id: temperatureWarningSpinBox
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
@@ -358,6 +366,8 @@ KCM.SimpleKCM {
 
         QQC2.SpinBox {
             leftPadding: Kirigami.Units.largeSpacing
+            topPadding: 0
+            bottomPadding: 0
             id: temperatureCriticalSpinBox
             Layout.preferredWidth: 130
             Layout.maximumWidth: 130
