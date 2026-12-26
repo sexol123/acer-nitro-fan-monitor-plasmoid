@@ -36,6 +36,7 @@ KCM.SimpleKCM {
     property alias cfg_enableAnimation: enableAnimationCheckBox.checked
     property alias cfg_temperatureWarning: temperatureWarningSpinBox.value
     property alias cfg_temperatureCritical: temperatureCriticalSpinBox.value
+    property alias cfg_allowZeroFanSpeed: allowZeroFanSpeedCheckBox.checked
 
     Kirigami.FormLayout {
         anchors.fill: parent
@@ -382,6 +383,26 @@ KCM.SimpleKCM {
             color: Kirigami.Theme.disabledTextColor
         }
 
+        // Manual Fan Control
+        Kirigami.Separator {
+            Kirigami.FormData.label: "Manual Fan Control"
+            Kirigami.FormData.isSection: true
+        }
+
+        QQC2.CheckBox {
+            id: allowZeroFanSpeedCheckBox
+            Kirigami.FormData.label: "Low Speed (0–19%):"
+            text: "Allow manual fan speed down to 0%"
+            checked: false
+        }
+
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            visible: true
+            type: Kirigami.MessageType.Warning
+            text: "Warning: Setting manual fan speed below 20% (or stopping fans at 0%) disables the firmware fan curve and can cause overheating under load. Safety guard: the control service refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors are unavailable)."
+        }
+
         // Information
         Kirigami.Separator {
             Kirigami.FormData.label: "Information"
@@ -390,7 +411,7 @@ KCM.SimpleKCM {
 
         QQC2.Label {
             Kirigami.FormData.label: "Version:"
-            text: "2.5.3"
+            text: "2.6.0"
         }
 
         QQC2.Label {

@@ -11,7 +11,9 @@ import time
 
 SOCKET_PATH = "/run/acer-nitro-fan-monitor/control.sock"
 MIN_PERCENT = 20
+LOW_SPEED_MIN_PERCENT = 0
 MAX_PERCENT = 100
+LOW_SPEED_SAFETY_C = 70
 SMART_WARNING_C = 72
 SMART_TURBO_C = 82
 stop_requested = False
@@ -75,18 +77,62 @@ def set_mode(hwmon, mode):
         raise
 
 
-def set_speed(hwmon, fan, percent):
+def read_fan_temperatures(hwmon):
+    temps = {}
+    for fan, channel in (("cpu", 1), ("gpu", 2)):
+        try:
+            value = int((hwmon / f"temp{channel}_input").read_text().strip()) / 1000
+            temps[fan] = value if 20 <= value <= 120 else None
+        except (OSError, ValueError):
+            temps[fan] = None
+    return temps
+
+
+def low_speed_unsafe_reason(hwmon):
+    temps = read_fan_temperatures(hwmon)
+    cpu_temp = temps["cpu"]
+    gpu_temp = temps["gpu"]
+    if cpu_temp is None or gpu_temp is None:
+        return f"temperature sensor unavailable (safety limit {LOW_SPEED_SAFETY_C}°C)"
+    if cpu_temp >= LOW_SPEED_SAFETY_C or gpu_temp >= LOW_SPEED_SAFETY_C:
+        return f"temperature reached {max(cpu_temp, gpu_temp):.0f}°C (safety limit {LOW_SPEED_SAFETY_C}°C)"
+    return ""
+
+
+def set_speed(hwmon, fan, percent, allow_low_speed=False):
     if fan not in ("cpu", "gpu"):
         raise ValueError("fan must be cpu or gpu")
-    if isinstance(percent, bool) or not isinstance(percent, int) or not MIN_PERCENT <= percent <= MAX_PERCENT:
-        raise ValueError(f"fan speed must be {MIN_PERCENT}–{MAX_PERCENT}%")
+    min_percent = LOW_SPEED_MIN_PERCENT if allow_low_speed else MIN_PERCENT
+    if isinstance(percent, bool) or not isinstance(percent, int) or not min_percent <= percent <= MAX_PERCENT:
+        raise ValueError(f"fan speed must be {min_percent}–{MAX_PERCENT}%")
     channel = 1 if fan == "cpu" else 2
     if int((hwmon / f"pwm{channel}_enable").read_text().strip()) != 1:
         raise ValueError("manual control is not enabled")
+    if percent < MIN_PERCENT:
+        reason = low_speed_unsafe_reason(hwmon)
+        if reason:
+            raise ValueError(f"SAFETY_BLOCKED: Refused speed below {MIN_PERCENT}%: {reason}")
     write_value(hwmon / f"pwm{channel}", round(percent * 255 / 100))
 
 
-def read_status(hwmon, smart_active):
+def check_low_speed_safety(hwmon):
+    cpu_mode = int((hwmon / "pwm1_enable").read_text().strip())
+    gpu_mode = int((hwmon / "pwm2_enable").read_text().strip())
+    if cpu_mode != 1 and gpu_mode != 1:
+        return False, ""
+    cpu_pct = round(int((hwmon / "pwm1").read_text().strip()) * 100 / 255)
+    gpu_pct = round(int((hwmon / "pwm2").read_text().strip()) * 100 / 255)
+    low_active = (cpu_mode == 1 and cpu_pct < MIN_PERCENT) or (gpu_mode == 1 and gpu_pct < MIN_PERCENT)
+    if not low_active:
+        return False, ""
+    reason = low_speed_unsafe_reason(hwmon)
+    if reason:
+        set_mode(hwmon, "factory")
+        return True, f"Thermal safety reverted fans to Factory mode ({reason})"
+    return False, ""
+
+
+def read_status(hwmon, smart_active, safety_notice=""):
     cpu_mode = int((hwmon / "pwm1_enable").read_text().strip())
     gpu_mode = int((hwmon / "pwm2_enable").read_text().strip())
     mode_map = {2: "factory", 1: "manual", 0: "turbo"}
@@ -108,10 +154,13 @@ def read_status(hwmon, smart_active):
         except (OSError, ValueError):
             return None
 
-    return {"ok": True, "mode": mode, "cpu_mode": cpu_mode, "gpu_mode": gpu_mode,
-            "cpu_speed": percent(1), "gpu_speed": percent(2),
-            "cpu_temperature": temperature(1), "gpu_temperature": temperature(2),
-            "motherboard_temperature": temperature(3)}
+    status = {"ok": True, "mode": mode, "cpu_mode": cpu_mode, "gpu_mode": gpu_mode,
+              "cpu_speed": percent(1), "gpu_speed": percent(2),
+              "cpu_temperature": temperature(1), "gpu_temperature": temperature(2),
+              "motherboard_temperature": temperature(3)}
+    if safety_notice:
+        status["safety_notice"] = safety_notice
+    return status
 
 
 def apply_smart(hwmon):
@@ -138,13 +187,21 @@ def apply_smart(hwmon):
             write_value(hwmon / f"pwm{channel}", round(percent * 255 / 100))
 
 
-def dispatch(request, smart_state):
+def dispatch(request, smart_state, safety_state=None):
     hwmon = find_hwmon()
     action = request.get("action")
+    notice = safety_state[0] if safety_state else ""
     if action == "status":
-        return read_status(hwmon, smart_state[0])
+        tripped, trip_msg = check_low_speed_safety(hwmon)
+        if tripped and safety_state is not None:
+            safety_state[0] = trip_msg
+            notice = trip_msg
+        return read_status(hwmon, smart_state[0], notice)
     if action == "mode":
         mode = request.get("mode")
+        if safety_state is not None:
+            safety_state[0] = ""
+            notice = ""
         if mode == "smart":
             smart_state[0] = True
             try:
@@ -156,10 +213,14 @@ def dispatch(request, smart_state):
         else:
             set_mode(hwmon, mode)
             smart_state[0] = False
-        return read_status(hwmon, smart_state[0])
+        return read_status(hwmon, smart_state[0], notice)
     if action == "speed":
-        set_speed(hwmon, request.get("fan"), request.get("percent"))
-        return read_status(hwmon, smart_state[0])
+        allow_low_speed = request.get("allow_low_speed") is True
+        if safety_state is not None:
+            safety_state[0] = ""
+            notice = ""
+        set_speed(hwmon, request.get("fan"), request.get("percent"), allow_low_speed=allow_low_speed)
+        return read_status(hwmon, smart_state[0], notice)
     raise ValueError("unsupported action")
 
 
@@ -184,7 +245,9 @@ def serve():
     except FileNotFoundError:
         pass
     smart_state = [False]
+    safety_state = [""]
     last_smart = 0.0
+    last_safety = 0.0
     server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     server.bind(SOCKET_PATH)
     _apply_control_permissions(SOCKET_PATH, 0o660)
@@ -195,6 +258,15 @@ def serve():
     try:
         while not stop_requested:
             now = time.monotonic()
+            if not smart_state[0] and now - last_safety >= 2:
+                try:
+                    tripped, trip_msg = check_low_speed_safety(find_hwmon())
+                    if tripped:
+                        safety_state[0] = trip_msg
+                        print(trip_msg, flush=True)
+                except (OSError, ValueError, RuntimeError):
+                    pass
+                last_safety = now
             if smart_state[0] and now - last_smart >= 5:
                 try:
                     apply_smart(find_hwmon())
@@ -229,9 +301,15 @@ def serve():
                     if len(raw) >= 4096:
                         raise ValueError("request too large")
                     request = json.loads(raw.decode("utf-8"))
-                    response = dispatch(request, smart_state)
+                    response = dispatch(request, smart_state, safety_state)
                 except (OSError, ValueError, RuntimeError, json.JSONDecodeError) as exc:
-                    response = {"ok": False, "error": str(exc)}
+                    msg = str(exc)
+                    if msg.startswith("SAFETY_BLOCKED: "):
+                        notice_text = msg[len("SAFETY_BLOCKED: "):]
+                        safety_state[0] = notice_text
+                        response = {"ok": False, "safety_blocked": True, "error": notice_text}
+                    else:
+                        response = {"ok": False, "error": msg}
                 try:
                     client.sendall((json.dumps(response, separators=(",", ":")) + "\n").encode("utf-8"))
                 except OSError:

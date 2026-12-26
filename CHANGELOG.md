@@ -1,8 +1,12 @@
 # Changelog
 
+## [2.6.0] - 2026-12-26
+
+- Added an opt-in **Allow manual fan speed down to 0%** setting (off by default, with an inline warning in Settings) backed by a thermal safety guard in `fan_control_service.py` that refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors become unavailable).
+
 ## [2.5.3] - 2026-12-26
 
-- Switched the in-widget installer command and `README.md` / `README.ru.md` clone instructions to target the `main` branch.
+- Switched the in-widget installer command (with a relative clone directory) and `README.md` / `README.ru.md` clone instructions to target the `main` branch.
 - Improved setup card contrast across light and dark themes (button text contrast on `Install in Terminal` and `controlFill` command box background) and added `$HOME/acer-nitro-fan-monitor-plasmoid/install.sh` lookup in `launchProviderInstaller()`.
 - Updated `README.md`, `README.ru.md`, `metadata.json`, and `acer-nitro-fan-control.service` documentation/links; added cross-file version consistency checks in regression tests.
 

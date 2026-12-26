@@ -116,6 +116,20 @@ PlasmoidItem {
     property int criticalThreshold: plasmoid.configuration.criticalThreshold || 4000
     property int temperatureWarning: plasmoid.configuration.temperatureWarning || 70
     property int temperatureCritical: plasmoid.configuration.temperatureCritical || 80
+    property bool allowZeroFanSpeed: plasmoid.configuration.allowZeroFanSpeed === true
+    readonly property int minManualFanPercent: allowZeroFanSpeed ? 0 : 20
+    onAllowZeroFanSpeedChanged: {
+        if (!allowZeroFanSpeed && controlProviderAvailable && fanControlMode === "manual") {
+            if (cpuManualPercent < 20) {
+                cpuManualPercent = 20
+                requestControl("speed", "", "cpu", 20)
+            }
+            if (gpuManualPercent < 20) {
+                gpuManualPercent = 20
+                requestControl("speed", "", "gpu", 20)
+            }
+        }
+    }
 
     // ==========================================
     // STATE PROPERTIES
@@ -982,7 +996,7 @@ PlasmoidItem {
                             implicitHeight: 24
                             Layout.preferredHeight: 24
                             Layout.minimumHeight: 24
-                            from: 20
+                            from: root.minManualFanPercent
                             to: 100
                             stepSize: 1
                             live: true
@@ -1049,7 +1063,7 @@ PlasmoidItem {
                             implicitHeight: 24
                             Layout.preferredHeight: 24
                             Layout.minimumHeight: 24
-                            from: 20
+                            from: root.minManualFanPercent
                             to: 100
                             stepSize: 1
                             live: true
@@ -1206,6 +1220,18 @@ PlasmoidItem {
                               : root.fanControlMode === "turbo" ? "Turbo"
                               : root.fanControlMode === "manual" ? "Manual Control" : "Unknown")
                         color: root.colorTextMuted
+                        font.pixelSize: 10
+                    }
+                    Text {
+                        visible: root.controlSafetyNotice.length > 0
+                                 || (root.fanControlMode === "manual" && (root.cpuManualPercent < 20 || root.gpuManualPercent < 20))
+                        Layout.fillWidth: true
+                        horizontalAlignment: Text.AlignHCenter
+                        wrapMode: Text.WordWrap
+                        text: root.controlSafetyNotice.length > 0
+                              ? root.controlSafetyNotice
+                              : "Low-speed safety active: auto-reverts to Factory mode at ≥ 70 °C."
+                        color: root.colorWarning
                         font.pixelSize: 10
                     }
                 }
@@ -1803,6 +1829,7 @@ PlasmoidItem {
     readonly property bool needsProviderBanner: !setupBannerDismissed && controlCheckedOnce && !controlProviderAvailable && (!controlClientInstalled || fanControlError.length > 0)
     property string fanControlMode: "unavailable"
     property string fanControlError: ""
+    property string controlSafetyNotice: ""
     property int cpuManualPercent: 20
     property int gpuManualPercent: 20
 
@@ -1889,7 +1916,7 @@ PlasmoidItem {
     function adjustManualFanSpeed(fan, direction) {
         if (fanControlMode !== "manual" || (direction !== -1 && direction !== 1)) return
         let current = fan === "cpu" ? cpuManualPercent : gpuManualPercent
-        let next = Math.max(20, Math.min(100, current + direction * 5))
+        let next = Math.max(minManualFanPercent, Math.min(100, current + direction * 5))
         if (next === current) {
             showWheelOsd(fan, current, "")
             return
@@ -1941,7 +1968,8 @@ PlasmoidItem {
         else if (action === "mode" && ["factory", "smart", "turbo", "manual"].indexOf(value) >= 0)
             args = "mode " + value
         else if (action === "speed" && (fan === "cpu" || fan === "gpu"))
-            args = "speed " + fan + " " + Math.max(20, Math.min(100, Math.round(percent)))
+            args = "speed " + fan + " " + Math.max(minManualFanPercent, Math.min(100, Math.round(percent)))
+                   + (allowZeroFanSpeed ? " --allow-zero" : "")
         else return
 
         controlRequestPending = true
@@ -1965,17 +1993,23 @@ PlasmoidItem {
         try {
             let result = JSON.parse(output)
             if (!result || result.ok !== true) {
+                if (result && result.safety_blocked === true) {
+                    controlSafetyNotice = result.error || "Low speed blocked by thermal safety (≥ 70 °C)"
+                    requestControlStatus()
+                    return
+                }
                 controlClientInstalled = !(result && result.missing_client === true)
                 throw new Error(result && result.error ? result.error : "Invalid fan control response")
             }
             controlClientInstalled = true
             controlProviderAvailable = true
             fanControlError = ""
+            controlSafetyNotice = result.safety_notice || ""
             fanControlMode = result.mode || "unknown"
             if (!controlInteractionActive && !hasQueuedCpuSpeed && result.cpu_speed !== null && result.cpu_speed !== undefined)
-                cpuManualPercent = Math.max(20, Math.min(100, result.cpu_speed))
+                cpuManualPercent = Math.max(minManualFanPercent, Math.min(100, result.cpu_speed))
             if (!controlInteractionActive && !hasQueuedGpuSpeed && result.gpu_speed !== null && result.gpu_speed !== undefined)
-                gpuManualPercent = Math.max(20, Math.min(100, result.gpu_speed))
+                gpuManualPercent = Math.max(minManualFanPercent, Math.min(100, result.gpu_speed))
             controlStatus = result
         } catch (error) {
             controlProviderAvailable = false

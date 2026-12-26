@@ -160,5 +160,10 @@
             <default>0</default>
         </entry>
 
+        <entry name="allowZeroFanSpeed" type="bool">
+            <label>Allow manual fan speed below 20% (down to 0%)</label>
+            <default>false</default>
+        </entry>
+
     </group>
 </kcfg>

@@ -13,15 +13,17 @@ def main(argv):
         request = {"action": "status"}
     elif len(argv) == 3 and argv[1] == "mode":
         request = {"action": "mode", "mode": argv[2]}
-    elif len(argv) == 4 and argv[1] == "speed":
+    elif len(argv) in (4, 5) and argv[1] == "speed" and (len(argv) == 4 or argv[4] == "--allow-zero"):
         try:
             percent = int(argv[3])
         except ValueError:
             print(json.dumps({"ok": False, "error": "speed must be an integer"}))
             return 0
         request = {"action": "speed", "fan": argv[2], "percent": percent}
+        if len(argv) == 5 and argv[4] == "--allow-zero":
+            request["allow_low_speed"] = True
     else:
-        print(json.dumps({"ok": False, "error": "usage: control-client.py [mode factory|smart|turbo|manual | speed cpu|gpu PERCENT]"}))
+        print(json.dumps({"ok": False, "error": "usage: control-client.py [mode factory|smart|turbo|manual | speed cpu|gpu PERCENT [--allow-zero]]"}))
         return 0
 
     try:

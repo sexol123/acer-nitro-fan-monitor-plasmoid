@@ -112,8 +112,8 @@ Re-running `./install.sh` is safe: it refreshes the files of an already installe
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.3.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.3.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.0.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.0.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
@@ -157,7 +157,7 @@ sudo python3 advanced/fan_control_service.py
 - **Panel:** fan icon(s) with RPM. Hover for a tooltip; in manual mode, scroll the mouse wheel / touchpad over a fan icon to adjust its speed (`±5%`) with native Plasma OSD feedback.
 - **Popup:** fan cards, temperatures, control panel, graphs. Choose time range (60 seconds – 8 hours) and which fans to show.
 - **Fan modes** (Provider 2): *Factory (Quiet)* — firmware auto curve; *Smart Autofan* — below 72 °C firmware auto, 72–82 °C linear 20→100 %, from 82 °C Turbo; *TURBO (100%)* — full speed.
-- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 % on sliders, fan cards, or temperature columns). Mode buttons are disabled while manual mode is on.
+- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 % on sliders, fan cards, or temperature columns). Mode buttons are disabled while manual mode is on. Optionally, you can allow 0–19 % in Settings (off by default, with a warning and automatic thermal fallback to Factory mode at ≥ 70 °C).
 
 ### Settings
 
@@ -174,6 +174,7 @@ sudo python3 advanced/fan_control_service.py
 | Show CPU/GPU fan cards at the top | Hide the two top summary cards |
 | Show Fan Speeds / Show Fan Names | Global switches for RPM values and fan names |
 | Warning / Critical RPM | Recoloring thresholds and animation speed |
+| Allow manual fan speed down to 0% | Opt-in 0–19 % manual range (off by default; auto-reverts to Factory at ≥ 70 °C) |
 | Colors, icon side, separator, unit | Per-fan customization of the compact view |
 
 ---
@@ -182,7 +183,7 @@ sudo python3 advanced/fan_control_service.py
 
 - The widget runs as your user and never writes to sysfs or the EC directly.
 - **Provider 1** opens the EC read-only, refuses to start unless `ec_sys` has `write_support=N`, and publishes only two RPM numbers in `/run/acer-nitro-fan-monitor/rpm.json`.
-- **Provider 2** uses a root service on a Unix socket (`/run/acer-nitro-fan-monitor/control.sock`, group `acer-nitro-control`, mode 0660). It accepts only the modes `factory | smart | turbo | manual` and speeds 20–100 %. Arbitrary registers or values cannot be sent. The service returns fans to Factory mode when it stops.
+- **Provider 2** uses a root service on a Unix socket (`/run/acer-nitro-fan-monitor/control.sock`, group `acer-nitro-control`, mode 0660). It accepts only the modes `factory | smart | turbo | manual` and speeds 20–100 % by default (or 0–100 % when opt-in low speed is explicitly enabled, guarded by an automatic revert to Factory mode at ≥ 70 °C or on unreadable temperatures). Arbitrary registers or values cannot be sent. The service returns fans to Factory mode when it stops.
 - No sudoers rules are created; Plasma is never run as root.
 - The kernel module refuses to load on anything but AN515-44 (DMI check). Do not bypass this.
 

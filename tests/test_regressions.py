@@ -15,7 +15,7 @@ from sensor_manager import collect
 from sensor_manager import read_published_ec
 from acer_nitro_ec_publisher import decode as decode_published_ec
 from acer_nitro_ec_publisher import check_write_protection, publish
-from fan_control_service import apply_smart, set_mode, set_speed
+from fan_control_service import apply_smart, check_low_speed_safety, set_mode, set_speed
 MAIN = (ROOT / "package/contents/ui/main.qml").read_text(encoding="utf-8")
 CONFIG = (ROOT / "package/contents/config/main.xml").read_text(encoding="utf-8")
 META = json.loads((ROOT / "package/metadata.json").read_text(encoding="utf-8"))
@@ -349,7 +349,7 @@ class PackageSanityTests(unittest.TestCase):
 
     def test_metadata_version(self):
         version = META["KPlugin"]["Version"]
-        self.assertEqual(version, "2.5.3")
+        self.assertEqual(version, "2.6.0")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
         self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
@@ -466,7 +466,8 @@ class AcerEcBackendTests(unittest.TestCase):
         self.assertIn('text: "Manual Fan Speed Control"', MAIN)
         for label in ('"Factory (Quiet)"', '"Smart Autofan"', '"TURBO (100%)"'):
             self.assertIn(label, MAIN)
-        self.assertIn('from: 20', MAIN)
+        self.assertIn('from: root.minManualFanPercent', MAIN)
+        self.assertIn('allowZeroFanSpeed ? 0 : 20', MAIN)
         self.assertIn('to: 100', MAIN)
         self.assertIn('getTemperatureColor(', MAIN)
         self.assertIn('root.getFanBaseIconColor("CPU")', MAIN)
@@ -660,6 +661,52 @@ class Round2Tests(unittest.TestCase):
                    for entry in ET.parse(ROOT / "package/contents/config/main.xml").findall(".//{*}entry")}
         self.assertEqual(entries["enableAnimation"], "true")
         self.assertIn("plasmoid.configuration.enableAnimation !== false", MAIN)
+
+    def test_opt_in_zero_fan_speed_has_warning_and_thermal_safety_guard(self):
+        entries = {entry.attrib["name"]: entry.findtext("{*}default")
+                   for entry in ET.parse(ROOT / "package/contents/config/main.xml").findall(".//{*}entry")}
+        self.assertEqual(entries["allowZeroFanSpeed"], "false")
+        config_ui = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8")
+        self.assertIn("cfg_allowZeroFanSpeed", config_ui)
+        self.assertIn("Kirigami.MessageType.Warning", config_ui)
+        self.assertIn("70 °C", config_ui)
+        self.assertIn("minManualFanPercent", MAIN)
+        self.assertIn("--allow-zero", MAIN)
+        client = (ROOT / "advanced/fan_control_client.py").read_text(encoding="utf-8")
+        self.assertIn("--allow-zero", client)
+
+        with tempfile.TemporaryDirectory() as directory:
+            hwmon = Path(directory)
+            for name, value in {
+                "pwm1_enable": "1", "pwm2_enable": "1", "pwm1": "51", "pwm2": "51",
+                "temp1_input": "55000", "temp2_input": "50000", "temp3_input": "45000",
+            }.items():
+                (hwmon / name).write_text(value, encoding="ascii")
+
+            # Blocked by default when allow_low_speed is False.
+            with self.assertRaises(ValueError):
+                set_speed(hwmon, "cpu", 0)
+
+            # Allowed when opted in and temperatures are below 70 °C.
+            set_speed(hwmon, "cpu", 0, allow_low_speed=True)
+            self.assertEqual((hwmon / "pwm1").read_text(), "0")
+            tripped, _ = check_low_speed_safety(hwmon)
+            self.assertFalse(tripped)
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "1")
+
+            # Automatically reverts to Factory when CPU or GPU reaches 70 °C.
+            (hwmon / "temp1_input").write_text("70000", encoding="ascii")
+            tripped, msg = check_low_speed_safety(hwmon)
+            self.assertTrue(tripped)
+            self.assertIn("Factory", msg)
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "2")
+            self.assertEqual((hwmon / "pwm2_enable").read_text(), "2")
+
+            # Refuses setting < 20% while hot.
+            (hwmon / "pwm1_enable").write_text("1", encoding="ascii")
+            with self.assertRaises(ValueError) as ctx:
+                set_speed(hwmon, "cpu", 10, allow_low_speed=True)
+            self.assertIn("SAFETY_BLOCKED", str(ctx.exception))
 
 
 if __name__ == "__main__":
