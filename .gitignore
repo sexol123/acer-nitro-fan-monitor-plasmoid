@@ -7,3 +7,5 @@ __pycache__/
 Module.symvers
 modules.order
 .*.cmd
+AGENTS.md
+.agents/
