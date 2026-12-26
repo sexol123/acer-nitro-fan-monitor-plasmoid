@@ -98,7 +98,7 @@ cd acer-nitro-fan-monitor-plasmoid
 
 Run it as your normal user, **without** `sudo`; it asks for your password via `sudo` (or `doas`) only for the system parts. The script:
 
-1. asks which provider to install (or use `./install.sh --service` / `./install.sh --advanced-driver`);
+1. asks whether to install Provider 1, install Provider 2, or uninstall (or use `./install.sh --service`, `--advanced-driver`, or `--uninstall`);
 2. installs the provider (with a fallback to Provider 1 if the advanced build fails);
 3. installs/updates the widget package;
 4. asks whether to restart Plasma now (`restart-plasma.sh`).
@@ -112,11 +112,11 @@ Re-running `./install.sh` is safe: it refreshes the files of an already installe
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.1.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.1.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.2.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.2.plasmoid   # upgrade
 ```
 
-The widget then shows whatever hwmon / lm-sensors provide.
+The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
 
 ### Manual provider install
 
@@ -225,6 +225,14 @@ python3 package/contents/code/sensor_manager.py                        # what th
 ---
 
 ## Uninstall
+
+Full uninstall in one step (removes the widget, both providers, services, and the DKMS module):
+
+```sh
+./install.sh --uninstall
+```
+
+Or remove components individually:
 
 ```sh
 sudo ./advanced/remove-hwmon-control-driver.sh     # Provider 2

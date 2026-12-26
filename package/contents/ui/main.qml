@@ -140,7 +140,7 @@ PlasmoidItem {
     property int graphStyle: plasmoid.configuration.graphStyle !== undefined ? plasmoid.configuration.graphStyle : 1
     property bool showGraphs: plasmoid.configuration.showGraphs !== false
     property bool showGraphThresholds: plasmoid.configuration.showGraphThresholds !== undefined ? plasmoid.configuration.showGraphThresholds : true
-    property bool enableAnimation: plasmoid.configuration.enableAnimation === true
+    property bool enableAnimation: plasmoid.configuration.enableAnimation !== false
     property var timeRangeOptions: [
         { "value": 1, "text": "60 seconds" },
         { "value": 5, "text": "5 minutes" },
@@ -1211,10 +1211,172 @@ PlasmoidItem {
                 }
             }
 
-            Text {
-                visible: !root.controlProviderAvailable && root.fanControlError.length > 0
+            // Setup card when only the .plasmoid was installed without a system provider
+            Rectangle {
+                visible: root.needsProviderBanner && !root.controlClientInstalled
                 Layout.fillWidth: true
-                text: "Fan controls unavailable. Install the Advanced driver provider and re-login to the desktop session." + (root.fanControlError.length > 0 ? "\n(" + root.fanControlError + ")" : "")
+                Layout.preferredHeight: setupBannerColumn.implicitHeight + 20
+                Layout.minimumHeight: setupBannerColumn.implicitHeight + 20
+                radius: root.cornerRadius(height)
+                color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.12)
+                border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.40)
+
+                ColumnLayout {
+                    id: setupBannerColumn
+                    anchors.fill: parent
+                    anchors.margins: 10
+                    spacing: 7
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Text {
+                            text: root.onlyWidgetInstalled
+                                  ? "System provider not installed"
+                                  : "Fan controls unavailable (read-only provider active)"
+                            color: root.themeIndex === 7 ? root.colorTextMain : root.colorAccentPink
+                            font.pixelSize: 12
+                            font.bold: true
+                            Layout.fillWidth: true
+                            elide: Text.ElideRight
+                        }
+                        QQC2.ToolButton {
+                            implicitWidth: 24
+                            implicitHeight: 24
+                            onClicked: root.setupBannerDismissed = true
+                            contentItem: Text {
+                                text: "×"
+                                color: root.colorTextMuted
+                                font.pixelSize: 14
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                        }
+                    }
+
+                    Text {
+                        Layout.fillWidth: true
+                        text: root.onlyWidgetInstalled
+                              ? "Only the .plasmoid widget is installed. To read Acer Nitro fan RPM (and optionally control fan modes/speeds), run the setup script from the repository:"
+                              : "Read-only RPM service is active. Run the installer and pick option 2 (Advanced) to enable modes and manual fan sliders:"
+                        color: root.colorTextMuted
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+
+                    Rectangle {
+                        visible: root.onlyWidgetInstalled
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: setupCmdText.implicitHeight + 10
+                        radius: root.cornerRadius(height)
+                        color: root.controlFill
+                        border.color: root.controlBorder
+                        border.width: 1
+
+                        Text {
+                            id: setupCmdText
+                            anchors.fill: parent
+                            anchors.margins: 5
+                            text: root.installShellCommand
+                            color: root.colorTextMain
+                            font.pixelSize: 9
+                            font.family: "monospace"
+                            wrapMode: Text.WrapAnywhere
+                        }
+                    }
+
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 7
+
+                        QQC2.Button {
+                            id: installTerminalButton
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            Layout.minimumHeight: 28
+                            text: root.onlyWidgetInstalled ? "Install in Terminal" : "Install Controls"
+                            contentItem: Text {
+                                text: installTerminalButton.text
+                                color: root.themeIndex === 7 ? Kirigami.Theme.highlightedTextColor : root.contrastTextFor(root.colorAccentCyan)
+                                font.pixelSize: 11
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                            background: Rectangle {
+                                implicitHeight: 28
+                                radius: root.cornerRadius(height)
+                                color: root.themeIndex === 7 ? Kirigami.Theme.highlightColor : root.colorAccentCyan
+                            }
+                            onClicked: root.launchProviderInstaller()
+                        }
+
+                        QQC2.Button {
+                            id: copyInstallCmdButton
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 28
+                            Layout.minimumHeight: 28
+                            text: root.commandCopiedFeedback ? "Copied!" : "Copy Command"
+                            contentItem: Text {
+                                text: copyInstallCmdButton.text
+                                color: root.colorTextMain
+                                font.pixelSize: 11
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                            }
+                            background: Rectangle {
+                                implicitHeight: 28
+                                radius: root.cornerRadius(height)
+                                color: root.controlFill
+                                border.color: root.controlBorder
+                                border.width: 1
+                            }
+                            onClicked: root.copyInstallCommand()
+                        }
+
+                        QQC2.Button {
+                            id: openRepoButton
+                            Layout.preferredWidth: 74
+                            Layout.preferredHeight: 28
+                            Layout.minimumHeight: 28
+                            text: "GitHub"
+                            contentItem: Text {
+                                text: openRepoButton.text
+                                color: root.colorTextMain
+                                font.pixelSize: 11
+                                font.bold: true
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            background: Rectangle {
+                                implicitHeight: 28
+                                radius: root.cornerRadius(height)
+                                color: root.controlFill
+                                border.color: root.controlBorder
+                                border.width: 1
+                            }
+                            onClicked: Qt.openUrlExternally(root.repoUrl)
+                        }
+                    }
+
+                    Text {
+                        visible: root.installerLaunchError.length > 0
+                        Layout.fillWidth: true
+                        text: root.installerLaunchError
+                        color: root.colorWarning
+                        font.pixelSize: 10
+                        wrapMode: Text.WordWrap
+                    }
+                }
+            }
+
+            Text {
+                visible: !root.controlProviderAvailable && root.controlClientInstalled && root.fanControlError.length > 0
+                Layout.fillWidth: true
+                text: "Fan controls unavailable. Re-login to join the acer-nitro-control group or restart the control service." + (root.fanControlError.length > 0 ? "\n(" + root.fanControlError + ")" : "")
                 color: root.colorTextMuted
                 font.pixelSize: 10
                 wrapMode: Text.WordWrap
@@ -1564,6 +1726,31 @@ PlasmoidItem {
         }
     }
 
+    P5Support.DataSource {
+        id: installerLauncherSource
+        engine: "executable"
+        connectedSources: []
+        onNewData: function(sourceName, data) {
+            disconnectSource(sourceName)
+            let out = (data.stdout || "").trim()
+            if (out === "NO_TERMINAL") {
+                root.installerLaunchError = "No terminal emulator found. Use Copy Command and run it manually."
+            }
+        }
+    }
+
+    TextEdit {
+        id: clipboardHelper
+        visible: false
+    }
+
+    Timer {
+        id: copiedFeedbackTimer
+        interval: 2000
+        repeat: false
+        onTriggered: root.commandCopiedFeedback = false
+    }
+
     // Safety net: never stay "pending" forever if an executable source gives no answer.
     Timer {
         id: controlWatchdog
@@ -1605,10 +1792,44 @@ PlasmoidItem {
 
     property bool isUpdating: false
     property bool controlProviderAvailable: false
+    property bool controlCheckedOnce: false
+    property bool controlClientInstalled: false
+    property bool setupBannerDismissed: false
+    property bool commandCopiedFeedback: false
+    property string installerLaunchError: ""
+    readonly property string repoUrl: "https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid"
+    readonly property string installShellCommand: "git clone --branch acer-nitro https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git \"$HOME/acer-nitro-fan-monitor\" && cd \"$HOME/acer-nitro-fan-monitor\" && ./install.sh"
+    readonly property bool onlyWidgetInstalled: controlCheckedOnce && !controlProviderAvailable && !controlClientInstalled && !sensorSources.includes("Acer EC")
+    readonly property bool needsProviderBanner: !setupBannerDismissed && controlCheckedOnce && !controlProviderAvailable && (!controlClientInstalled || fanControlError.length > 0)
     property string fanControlMode: "unavailable"
     property string fanControlError: ""
     property int cpuManualPercent: 20
     property int gpuManualPercent: 20
+
+    function copyInstallCommand() {
+        clipboardHelper.text = installShellCommand
+        clipboardHelper.selectAll()
+        clipboardHelper.copy()
+        commandCopiedFeedback = true
+        copiedFeedbackTimer.restart()
+    }
+
+    function launchProviderInstaller() {
+        installerLaunchError = ""
+        let inner = 'if [ -x "$HOME/acer-nitro-fan-monitor/install.sh" ]; then cd "$HOME/acer-nitro-fan-monitor" && ./install.sh; '
+                  + 'elif [ -x "$HOME/acer-nitro-fan-monitor-plasmoid/install.sh" ]; then cd "$HOME/acer-nitro-fan-monitor-plasmoid" && ./install.sh; '
+                  + 'elif command -v git >/dev/null 2>&1; then ' + installShellCommand + '; '
+                  + 'else echo "Missing git. Install git first, then re-run."; fi; '
+                  + 'printf "\\nPress Enter to close..."; read -r _'
+        let q = "'" + inner.replace(/'/g, "'\\''") + "'"
+        let cmd = "if command -v konsole >/dev/null 2>&1; then setsid konsole -e sh -c " + q + " </dev/null >/dev/null 2>&1 & "
+                + "elif command -v kitty >/dev/null 2>&1; then setsid kitty sh -c " + q + " </dev/null >/dev/null 2>&1 & "
+                + "elif command -v alacritty >/dev/null 2>&1; then setsid alacritty -e sh -c " + q + " </dev/null >/dev/null 2>&1 & "
+                + "elif command -v xfce4-terminal >/dev/null 2>&1; then setsid xfce4-terminal -x sh -c " + q + " </dev/null >/dev/null 2>&1 & "
+                + "elif command -v xterm >/dev/null 2>&1; then setsid xterm -e sh -c " + q + " </dev/null >/dev/null 2>&1 & "
+                + "else echo NO_TERMINAL; fi"
+        installerLauncherSource.connectSource(cmd)
+    }
 
     property var wheelAccumulators: ({})
 
@@ -1725,8 +1946,10 @@ PlasmoidItem {
 
         controlRequestPending = true
         try {
-            let command = "PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 /usr/libexec/acer-nitro-fan-monitor/fan_control_client.py"
-            if (args.length > 0) command += " " + args
+            let clientPath = "/usr/libexec/acer-nitro-fan-monitor/fan_control_client.py"
+            let command = "if [ -f " + clientPath + " ]; then PYTHONDONTWRITEBYTECODE=1 /usr/bin/python3 " + clientPath
+                        + (args.length > 0 ? " " + args : "")
+                        + "; else printf '%s\\n' '{\"ok\":false,\"missing_client\":true,\"error\":\"Provider script is not installed\"}'; fi"
             controlDataSource.connectSource(command)
         } catch (error) {
             controlRequestPending = false
@@ -1736,11 +1959,16 @@ PlasmoidItem {
 
     function handleControlResult(output) {
         controlRequestPending = false
+        controlCheckedOnce = true
         let hasQueuedCpuSpeed = queuedControlRequests.some(item => item.action === "speed" && item.fan === "cpu")
         let hasQueuedGpuSpeed = queuedControlRequests.some(item => item.action === "speed" && item.fan === "gpu")
         try {
             let result = JSON.parse(output)
-            if (!result || result.ok !== true) throw new Error(result && result.error ? result.error : "Invalid fan control response")
+            if (!result || result.ok !== true) {
+                controlClientInstalled = !(result && result.missing_client === true)
+                throw new Error(result && result.error ? result.error : "Invalid fan control response")
+            }
+            controlClientInstalled = true
             controlProviderAvailable = true
             fanControlError = ""
             fanControlMode = result.mode || "unknown"

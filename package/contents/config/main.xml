@@ -125,7 +125,7 @@
 
         <entry name="enableAnimation" type="bool">
             <label>Enable Fan Animation</label>
-            <default>false</default>
+            <default>true</default>
         </entry>
 
         <entry name="showCompactRpm" type="bool">

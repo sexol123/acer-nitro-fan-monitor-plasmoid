@@ -348,7 +348,7 @@ class PackageSanityTests(unittest.TestCase):
         self.assertIn("Layout.maximumWidth: 230", config_ui)
 
     def test_metadata_version(self):
-        self.assertEqual(META["KPlugin"]["Version"], "2.5.1")
+        self.assertEqual(META["KPlugin"]["Version"], "2.5.2")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
 
     def test_config_xml_is_well_formed(self):
@@ -628,6 +628,29 @@ class Round2Tests(unittest.TestCase):
         self.assertIn("queuedControlRequests", MAIN)
         self.assertIn("wheelOsdDialog", MAIN)
         self.assertIn("showWheelOsd(", MAIN)
+
+    def test_widget_only_setup_banner_guides_provider_install(self):
+        self.assertIn("System provider not installed", MAIN)
+        self.assertIn("launchProviderInstaller()", MAIN)
+        self.assertIn("copyInstallCommand()", MAIN)
+        self.assertIn("missing_client", MAIN)
+        self.assertIn("https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid", MAIN)
+        self.assertIn('$HOME/acer-nitro-fan-monitor/install.sh', MAIN)
+        self.assertIn('$HOME/acer-nitro-fan-monitor-plasmoid/install.sh', MAIN)
+        self.assertNotIn('$HOME/fan-monitor-plasmoid/install.sh', MAIN)
+        self.assertIn("root.contrastTextFor(root.colorAccentCyan)", MAIN)
+
+    def test_installer_supports_uninstall_option(self):
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("--uninstall", installer)
+        self.assertIn("3) Uninstall", installer)
+        self.assertIn("kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor", installer)
+
+    def test_fan_animation_enabled_by_default(self):
+        entries = {entry.attrib["name"]: entry.findtext("{*}default")
+                   for entry in ET.parse(ROOT / "package/contents/config/main.xml").findall(".//{*}entry")}
+        self.assertEqual(entries["enableAnimation"], "true")
+        self.assertIn("plasmoid.configuration.enableAnimation !== false", MAIN)
 
 
 if __name__ == "__main__":
