@@ -39,6 +39,7 @@ KCM.SimpleKCM {
     property alias cfg_allowZeroFanSpeed: allowZeroFanSpeedCheckBox.checked
 
     Kirigami.FormLayout {
+        id: formLayout
         anchors.fill: parent
 
         // Appearance
@@ -409,7 +410,7 @@ KCM.SimpleKCM {
         Kirigami.InlineMessage {
             Layout.fillWidth: true
             Layout.preferredWidth: 0
-            Layout.maximumWidth: Math.max(260, page.width - Kirigami.Units.gridUnit * 4)
+            Layout.maximumWidth: Math.max(220, formLayout.width - Kirigami.Units.gridUnit * 6)
             visible: true
             type: Kirigami.MessageType.Warning
             text: "Experimental (not guaranteed): EC firmware on some models (including AN515-44) enforces a hardware minimum around ~2000–2400 RPM even at 0%. On models where fans do slow down or stop, running below 20% disables the firmware fan curve and risks overheating under load. Safety guard: the control service refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors are unavailable)."
