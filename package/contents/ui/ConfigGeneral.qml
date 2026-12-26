@@ -392,7 +392,7 @@ KCM.SimpleKCM {
         QQC2.CheckBox {
             id: allowZeroFanSpeedCheckBox
             Kirigami.FormData.label: "Low Speed (0–19%):"
-            text: "Allow manual fan speed down to 0%"
+            text: "Allow manual fan speed down to 0% (experimental)"
             checked: false
         }
 
@@ -402,7 +402,7 @@ KCM.SimpleKCM {
             Layout.maximumWidth: Math.max(260, page.width - Kirigami.Units.gridUnit * 4)
             visible: true
             type: Kirigami.MessageType.Warning
-            text: "Warning: Setting manual fan speed below 20% (or stopping fans at 0%) disables the firmware fan curve and can cause overheating under load. Safety guard: the control service refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors are unavailable)."
+            text: "Experimental (not guaranteed): EC firmware on some models (including AN515-44) enforces a hardware minimum around ~2000–2400 RPM even at 0%. On models where fans do slow down or stop, running below 20% disables the firmware fan curve and risks overheating under load. Safety guard: the control service refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors are unavailable)."
         }
 
         // Information

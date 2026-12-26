@@ -166,7 +166,7 @@ sudo python3 advanced/fan_control_service.py
 - **Panel:** fan icon(s) with RPM. Hover for a tooltip; in manual mode, scroll the mouse wheel / touchpad over a fan icon to adjust its speed (`±5%`) with native Plasma OSD feedback.
 - **Popup:** fan cards, temperatures, control panel, graphs. Choose time range (60 seconds – 8 hours) and which fans to show.
 - **Fan modes** (Provider 2): *Factory (Quiet)* — firmware auto curve; *Smart Autofan* — below 72 °C firmware auto, 72–82 °C linear 20→100 %, from 82 °C Turbo; *TURBO (100%)* — full speed.
-- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 % on sliders, fan cards, or temperature columns). Mode buttons are disabled while manual mode is on. Optionally, you can allow 0–19 % in Settings (off by default, with a warning and automatic thermal fallback to Factory mode at ≥ 70 °C).
+- **Manual Fan Speed Control** switch enables separate CPU/GPU sliders (20–100 %, mouse wheel = 5 % on sliders, fan cards, or temperature columns). Mode buttons are disabled while manual mode is on. Optionally, you can enable an experimental 0–19 % range in Settings (off by default, not guaranteed — EC firmware on AN515-44 clamps minimum RPM around ~2000–2400 RPM; guarded by automatic fallback to Factory mode at ≥ 70 °C).
 
 ### Settings
 
@@ -183,7 +183,7 @@ sudo python3 advanced/fan_control_service.py
 | Show CPU/GPU fan cards at the top | Hide the two top summary cards |
 | Show Fan Speeds / Show Fan Names | Global switches for RPM values and fan names |
 | Warning / Critical RPM | Recoloring thresholds and animation speed |
-| Allow manual fan speed down to 0% | Opt-in 0–19 % manual range (off by default; auto-reverts to Factory at ≥ 70 °C) |
+| Allow manual fan speed down to 0% (experimental) | Experimental 0–19 % manual range (off by default, not guaranteed on EC firmware that enforces a minimum RPM; auto-reverts to Factory at ≥ 70 °C) |
 | Colors, icon side, separator, unit | Per-fan customization of the compact view |
 
 ---

@@ -2,7 +2,7 @@
 
 ## [2.6.0] - 2026-12-26
 
-- Added an opt-in **Allow manual fan speed down to 0%** setting (off by default, with an inline warning in Settings) backed by a thermal safety guard in `fan_control_service.py` that refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors become unavailable).
+- Added an opt-in experimental **Allow manual fan speed down to 0% (experimental)** setting (off by default, not guaranteed on EC firmware that clamps minimum RPM such as AN515-44, with an inline warning in Settings) backed by a thermal safety guard in `fan_control_service.py` that refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors become unavailable).
 - Added self-update support via `./update.sh`, `./install.sh --update`, and menu option `4` (pulls updates with `git pull --ff-only`, auto-detects Provider 1 / Provider 2 / `--widget-only`, re-execs the updated installer, and warns if the DKMS driver source changed).
 
 ## [2.5.3] - 2026-12-26
