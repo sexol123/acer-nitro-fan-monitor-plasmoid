@@ -1798,7 +1798,7 @@ PlasmoidItem {
     property bool commandCopiedFeedback: false
     property string installerLaunchError: ""
     readonly property string repoUrl: "https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid"
-    readonly property string installShellCommand: "git clone --branch acer-nitro https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git \"$HOME/acer-nitro-fan-monitor\" && cd \"$HOME/acer-nitro-fan-monitor\" && ./install.sh"
+    readonly property string installShellCommand: "git clone --branch main https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git \"$HOME/acer-nitro-fan-monitor\" && cd \"$HOME/acer-nitro-fan-monitor\" && ./install.sh"
     readonly property bool onlyWidgetInstalled: controlCheckedOnce && !controlProviderAvailable && !controlClientInstalled && !sensorSources.includes("Acer EC")
     readonly property bool needsProviderBanner: !setupBannerDismissed && controlCheckedOnce && !controlProviderAvailable && (!controlClientInstalled || fanControlError.length > 0)
     property string fanControlMode: "unavailable"

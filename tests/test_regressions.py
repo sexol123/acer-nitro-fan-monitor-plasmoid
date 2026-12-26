@@ -635,6 +635,8 @@ class Round2Tests(unittest.TestCase):
         self.assertIn("copyInstallCommand()", MAIN)
         self.assertIn("missing_client", MAIN)
         self.assertIn("https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid", MAIN)
+        self.assertIn("--branch main", MAIN)
+        self.assertNotIn("--branch acer-nitro", MAIN)
         self.assertIn('$HOME/acer-nitro-fan-monitor/install.sh', MAIN)
         self.assertIn('$HOME/acer-nitro-fan-monitor-plasmoid/install.sh', MAIN)
         self.assertNotIn('$HOME/fan-monitor-plasmoid/install.sh', MAIN)

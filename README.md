@@ -91,7 +91,7 @@ If unsure, start with Provider 1; you can switch later by re-running the install
 ### Quick install (recommended)
 
 ```sh
-git clone --branch acer-nitro https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git
+git clone --branch main https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git
 cd acer-nitro-fan-monitor-plasmoid
 ./install.sh
 ```

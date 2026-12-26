@@ -91,7 +91,7 @@ sudo dnf install dkms kernel-devel gcc make lm_sensors python3
 ### Быстрая установка (рекомендуется)
 
 ```sh
-git clone --branch acer-nitro https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git
+git clone --branch main https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git
 cd acer-nitro-fan-monitor-plasmoid
 ./install.sh
 ```
