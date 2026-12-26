@@ -656,6 +656,17 @@ class Round2Tests(unittest.TestCase):
         self.assertIn("3) Uninstall", installer)
         self.assertIn("kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor", installer)
 
+    def test_installer_and_update_script_support_self_update(self):
+        installer = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn("--update", installer)
+        self.assertIn("--widget-only", installer)
+        self.assertIn("4) Update from GitHub", installer)
+        self.assertIn("git -C \"$script_dir\" pull --ff-only", installer)
+        self.assertIn('exec "$script_dir/install.sh" "$target"', installer)
+        updater = ROOT / "update.sh"
+        self.assertTrue(updater.is_file())
+        self.assertIn('exec "$script_dir/install.sh" --update', updater.read_text(encoding="utf-8"))
+
     def test_fan_animation_enabled_by_default(self):
         entries = {entry.attrib["name"]: entry.findtext("{*}default")
                    for entry in ET.parse(ROOT / "package/contents/config/main.xml").findall(".//{*}entry")}

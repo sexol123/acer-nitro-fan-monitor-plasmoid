@@ -98,7 +98,7 @@ cd acer-nitro-fan-monitor-plasmoid
 
 Run it as your normal user, **without** `sudo`; it asks for your password via `sudo` (or `doas`) only for the system parts. The script:
 
-1. asks whether to install Provider 1, install Provider 2, or uninstall (or use `./install.sh --service`, `--advanced-driver`, or `--uninstall`);
+1. asks whether to install Provider 1, install Provider 2, uninstall, or update from GitHub (or use `./install.sh --service`, `--advanced-driver`, `--uninstall`, or `--update`);
 2. installs the provider (with a fallback to Provider 1 if the advanced build fails);
 3. installs/updates the widget package;
 4. asks whether to restart Plasma now (`restart-plasma.sh`).
@@ -108,6 +108,15 @@ Then add **Acer Nitro Fan Monitor Plasmoid** from the widget browser (right-clic
 > **Advanced provider, first install:** the installer adds you to the `acer-nitro-control` group. **Log out and back in once**, otherwise the widget cannot reach the control socket and shows *"Fan controls unavailable"*.
 
 Re-running `./install.sh` is safe: it refreshes the files of an already installed provider, waits for the control socket to appear and checks that the service answers.
+
+### Updating
+
+To pull the latest release from GitHub and automatically refresh your installed provider (Provider 1, Provider 2, or widget-only) and widget package:
+
+```sh
+./update.sh
+# or: ./install.sh --update (or menu option 4)
+```
 
 ### Widget only (no sensors service)
 
@@ -255,6 +264,6 @@ python3 -m unittest discover -s tests -v                 # tests
 python3 -m json.tool package/metadata.json >/dev/null    # validate metadata
 ```
 
-Layout: `package/` (widget), `system/` (Provider 1), `advanced/` (Provider 2: driver, service, client), `tools/`, `tests/`, `install.sh`, `restart-plasma.sh`.
+Layout: `package/` (widget), `system/` (Provider 1), `advanced/` (Provider 2: driver, service, client), `tools/`, `tests/`, `install.sh`, `update.sh`, `restart-plasma.sh`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.
