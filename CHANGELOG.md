@@ -1,5 +1,11 @@
 # Changelog
 
+## [2.5.2] - 2026-12-26
+
+- Enabled fan rotation animation by default (`enableAnimation: true`).
+- Added an in-widget setup card when only the `.plasmoid` is installed without a system provider, with one-click **Install in Terminal**, **Copy Command**, and **GitHub** actions (plus clean missing-client detection instead of raw JSON parse errors).
+- Added full uninstall support to `install.sh` (menu option `3` and `--uninstall` / `--remove` flag), removing the widget, services, DKMS module, and runtime files; silenced harmless missing-unit warnings in `remove-readonly-ec-reader.sh`.
+
 ## [2.5.1] - 2026-12-25
 
 - Fixed manual CPU/GPU sliders not moving or applying speed (gave `Slider` non-zero `implicitHeight` and used conditional `Binding` + per-fan request queue so drags and status polls never conflict).

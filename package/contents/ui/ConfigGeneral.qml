@@ -122,7 +122,7 @@ KCM.SimpleKCM {
             id: enableAnimationCheckBox
             Kirigami.FormData.label: "Fan Animation:"
             text: "Enabled"
-            checked: false
+            checked: true
         }
 
         // General Settings
@@ -390,7 +390,7 @@ KCM.SimpleKCM {
 
         QQC2.Label {
             Kirigami.FormData.label: "Version:"
-            text: "2.5.1"
+            text: "2.5.2"
         }
 
         QQC2.Label {

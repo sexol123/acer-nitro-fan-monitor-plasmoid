@@ -7,10 +7,10 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-    systemctl disable --now acer-nitro-ec-reader.service || true
+    systemctl disable --now acer-nitro-ec-reader.service >/dev/null 2>&1 || true
     rm -f /etc/systemd/system/acer-nitro-ec-reader.service
     systemctl daemon-reload
-    systemctl reset-failed acer-nitro-ec-reader.service || true
+    systemctl reset-failed acer-nitro-ec-reader.service >/dev/null 2>&1 || true
 else
     rm -f /etc/systemd/system/acer-nitro-ec-reader.service
 fi

@@ -2,13 +2,77 @@
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-archive=$script_dir/acer-nitro-fan-monitor-2.5.1.plasmoid
+archive=$script_dir/acer-nitro-fan-monitor-2.5.2.plasmoid
 provider=${1:-}
 
 if [ "$(id -u)" -eq 0 ]; then
     echo "Run this script as your desktop user, without sudo." >&2
     exit 1
 fi
+
+if [ -z "$provider" ]; then
+    printf '%s\n' \
+        "Choose an action for Acer Nitro Fan Monitor:" \
+        "  1) Install with Read-only EC reader service (no kernel module build)" \
+        "  2) Install with Advanced hwmon fan controls and temperature (DKMS)" \
+        "  3) Uninstall widget, services, and driver"
+    printf 'Selection [1/2/3]: '
+    IFS= read -r choice || choice=""
+    case "$choice" in
+        1) provider=service ;;
+        2) provider=advanced-driver ;;
+        3) provider=uninstall ;;
+        *) echo "Choose 1, 2, or 3." >&2; exit 2 ;;
+    esac
+else
+    case "$provider" in
+        --service) provider=service ;;
+        --advanced-driver) provider=advanced-driver ;;
+        --uninstall|--remove) provider=uninstall ;;
+        *) echo "Usage: $0 [--service|--advanced-driver|--uninstall]" >&2; exit 2 ;;
+    esac
+fi
+
+if command -v sudo >/dev/null 2>&1; then
+    root_cmd=sudo
+elif command -v doas >/dev/null 2>&1; then
+    root_cmd=doas
+else
+    echo "Missing sudo/doas. Root is needed for system provider install/removal." >&2
+    exit 1
+fi
+
+run_as_root() {
+    "$root_cmd" "$@"
+}
+
+if [ "$provider" = uninstall ]; then
+    run_as_root "$script_dir/advanced/remove-hwmon-control-driver.sh"
+    run_as_root "$script_dir/system/remove-readonly-ec-reader.sh"
+    run_as_root rmdir /run/acer-nitro-fan-monitor 2>/dev/null || true
+    if command -v kpackagetool6 >/dev/null 2>&1; then
+        if kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor >/dev/null 2>&1; then
+            echo "Removed Acer Nitro Fan Monitor Plasmoid."
+        else
+            echo "Plasmoid package was not installed."
+        fi
+    else
+        echo "kpackagetool6 not found; skipped plasmoid package removal." >&2
+    fi
+    printf 'Restart Plasma now to complete removal? [y/N]: '
+    answer=n
+    if [ -t 0 ]; then IFS= read -r answer || answer=n; fi
+    case "$answer" in
+        y|Y|yes|YES|д|Д|да|Да)
+            "$script_dir/restart-plasma.sh" || echo "Restart failed; run $script_dir/restart-plasma.sh manually." >&2
+            ;;
+        *)
+            echo "Skipped. Restart later with: $script_dir/restart-plasma.sh"
+            ;;
+    esac
+    exit 0
+fi
+
 if [ ! -f "$archive" ] || { command -v python3 >/dev/null 2>&1 && [ -f "$script_dir/tools/build_plasmoid.py" ] && [ -n "$(find "$script_dir/package" -type f -newer "$archive" 2>/dev/null | head -n 1)" ]; }; then
     if ! command -v python3 >/dev/null 2>&1; then
         echo "Plasmoid archive and Python 3 are missing; cannot build the package." >&2
@@ -20,39 +84,6 @@ if ! command -v kpackagetool6 >/dev/null 2>&1; then
     echo "Missing kpackagetool6. Install the Plasma 6 package tools first." >&2
     exit 1
 fi
-
-if [ -z "$provider" ]; then
-    printf '%s\n' \
-        "Choose the Acer Nitro fan RPM provider:" \
-        "  1) Read-only EC reader service (no kernel module build)" \
-        "  2) Advanced: Acer Nitro hwmon fan controls and temperature (DKMS)"
-    printf 'Selection [1/2]: '
-    IFS= read -r choice || choice=""
-    case "$choice" in
-        1) provider=service ;;
-        2) provider=advanced-driver ;;
-        *) echo "Choose 1 or 2." >&2; exit 2 ;;
-    esac
-else
-    case "$provider" in
-        --service) provider=service ;;
-        --advanced-driver) provider=advanced-driver ;;
-        *) echo "Usage: $0 [--service|--advanced-driver]" >&2; exit 2 ;;
-    esac
-fi
-
-if command -v sudo >/dev/null 2>&1; then
-    root_cmd=sudo
-elif command -v doas >/dev/null 2>&1; then
-    root_cmd=doas
-else
-    echo "Missing sudo/doas. Root is needed only for the selected sensor provider." >&2
-    exit 1
-fi
-
-run_as_root() {
-    "$root_cmd" "$@"
-}
 
 . "$script_dir/tools/init-helpers.sh"
 init_system=$(detect_init_system)

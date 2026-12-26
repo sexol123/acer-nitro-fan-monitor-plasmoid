@@ -98,7 +98,7 @@ cd acer-nitro-fan-monitor-plasmoid
 
 Запускайте от обычного пользователя, **без** `sudo`: пароль спросят через `sudo` (или `doas`) только для системных частей. Скрипт:
 
-1. спрашивает провайдера (или `./install.sh --service` / `./install.sh --advanced-driver`);
+1. спрашивает: поставить Провайдер 1, Провайдер 2 или удалить всё (либо флаги `./install.sh --service`, `--advanced-driver`, `--uninstall`);
 2. устанавливает провайдер (при сбое сборки продвинутого — откат на Провайдер 1);
 3. устанавливает/обновляет виджет;
 4. спрашивает, перезапустить ли Plasma сейчас (`restart-plasma.sh`).
@@ -112,11 +112,11 @@ cd acer-nitro-fan-monitor-plasmoid
 ### Только виджет (без сервисов датчиков)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.1.plasmoid   # первая установка
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.1.plasmoid   # обновление
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.5.2.plasmoid   # первая установка
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.5.2.plasmoid   # обновление
 ```
 
-Виджет покажет то, что отдают hwmon / lm-sensors.
+Виджет покажет то, что отдают hwmon / lm-sensors, а также выведет карточку настройки с кнопками в один клик **Install in Terminal**, **Copy Command** и **GitHub**, чтобы быстро доустановить нужный провайдер.
 
 ### Ручная установка провайдера
 
@@ -225,6 +225,14 @@ python3 package/contents/code/sensor_manager.py                        # что 
 ---
 
 ## Удаление
+
+Полное удаление одной командой (удалит виджет, оба провайдера, службы и модуль DKMS):
+
+```sh
+./install.sh --uninstall
+```
+
+Или по отдельности:
 
 ```sh
 sudo ./advanced/remove-hwmon-control-driver.sh     # Провайдер 2
