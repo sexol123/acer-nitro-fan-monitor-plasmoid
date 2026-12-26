@@ -1798,7 +1798,7 @@ PlasmoidItem {
     property bool commandCopiedFeedback: false
     property string installerLaunchError: ""
     readonly property string repoUrl: "https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid"
-    readonly property string installShellCommand: "git clone --branch main https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git \"$HOME/acer-nitro-fan-monitor\" && cd \"$HOME/acer-nitro-fan-monitor\" && ./install.sh"
+    readonly property string installShellCommand: "git clone --branch main https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid.git && cd acer-nitro-fan-monitor-plasmoid && ./install.sh"
     readonly property bool onlyWidgetInstalled: controlCheckedOnce && !controlProviderAvailable && !controlClientInstalled && !sensorSources.includes("Acer EC")
     readonly property bool needsProviderBanner: !setupBannerDismissed && controlCheckedOnce && !controlProviderAvailable && (!controlClientInstalled || fanControlError.length > 0)
     property string fanControlMode: "unavailable"
@@ -1818,7 +1818,7 @@ PlasmoidItem {
         installerLaunchError = ""
         let inner = 'if [ -x "$HOME/acer-nitro-fan-monitor/install.sh" ]; then cd "$HOME/acer-nitro-fan-monitor" && ./install.sh; '
                   + 'elif [ -x "$HOME/acer-nitro-fan-monitor-plasmoid/install.sh" ]; then cd "$HOME/acer-nitro-fan-monitor-plasmoid" && ./install.sh; '
-                  + 'elif command -v git >/dev/null 2>&1; then ' + installShellCommand + '; '
+                  + 'elif command -v git >/dev/null 2>&1; then cd "$HOME" && ' + installShellCommand + '; '
                   + 'else echo "Missing git. Install git first, then re-run."; fi; '
                   + 'printf "\\nPress Enter to close..."; read -r _'
         let q = "'" + inner.replace(/'/g, "'\\''") + "'"
