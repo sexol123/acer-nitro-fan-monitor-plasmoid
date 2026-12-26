@@ -398,6 +398,8 @@ KCM.SimpleKCM {
 
         Kirigami.InlineMessage {
             Layout.fillWidth: true
+            Layout.preferredWidth: 0
+            Layout.maximumWidth: Math.max(260, page.width - Kirigami.Units.gridUnit * 4)
             visible: true
             type: Kirigami.MessageType.Warning
             text: "Warning: Setting manual fan speed below 20% (or stopping fans at 0%) disables the firmware fan curve and can cause overheating under load. Safety guard: the control service refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors are unavailable)."
