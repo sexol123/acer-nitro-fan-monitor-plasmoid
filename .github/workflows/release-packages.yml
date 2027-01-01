@@ -102,7 +102,7 @@ jobs:
               -czf "$BUILD_DIR/acer-nitro-fan-monitor-${VERSION}.tar.gz" .
           useradd -m builder || true
           chown -R builder:builder "$BUILD_DIR"
-          su -s /bin/bash builder -c "cd '$BUILD_DIR' && makepkg --noconfirm"
+          su -s /bin/bash builder -c "cd '$BUILD_DIR' && makepkg -d --noconfirm"
           mkdir -p dist
           cp "$BUILD_DIR"/*.pkg.tar.* dist/
           ls -lh dist/

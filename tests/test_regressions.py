@@ -946,7 +946,7 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("--exclude='*.o'", wf)
         self.assertIn("--exclude='__pycache__'", wf)
         self.assertIn("su -s /bin/bash builder", wf)
-        self.assertIn("makepkg --noconfirm", wf)
+        self.assertIn("makepkg -d --noconfirm", wf)
         self.assertIn("sha256sum * > SHA256SUMS.txt", wf)
         self.assertIn("startsWith(github.ref, 'refs/tags/')", wf)
 
