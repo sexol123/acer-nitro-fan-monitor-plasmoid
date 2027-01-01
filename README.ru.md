@@ -121,8 +121,8 @@ cd acer-nitro-fan-monitor-plasmoid
 ### Только виджет (без сервисов датчиков)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.3.plasmoid   # первая установка
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.3.plasmoid   # обновление
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.4.plasmoid   # первая установка
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.4.plasmoid   # обновление
 ```
 
 Виджет покажет то, что отдают hwmon / lm-sensors, а также выведет карточку настройки с кнопками в один клик **Install in Terminal**, **Copy Command** и **GitHub**, чтобы быстро доустановить нужный провайдер.
@@ -136,10 +136,10 @@ kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.3.plasmoid   # об
 ```sh
 # Debian / Ubuntu / PikaOS (локальная сборка или скачанный файл из Releases)
 python3 packaging/deb/build_deb.py
-sudo apt install ./dist/acer-nitro-fan-monitor_2.6.3_all.deb
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.4_all.deb
 
 # Fedora / RPM
-sudo dnf install ./acer-nitro-fan-monitor-2.6.3-*.noarch.rpm
+sudo dnf install ./acer-nitro-fan-monitor-2.6.4-*.noarch.rpm
 
 # Arch Linux (из packaging/arch/PKGBUILD или скачанного .pkg.tar.zst)
 cd packaging/arch && makepkg -si
@@ -198,6 +198,7 @@ sudo python3 advanced/fan_control_service.py
 | --- | --- |
 | Widget theme, Graph style | Внешний вид виджета и графиков (8 тем, 5 стилей графиков) |
 | Mode buttons, Corner roundness | Стиль кнопок режимов (Filled / Outline / Flat) и скругление углов |
+| Popup Header & Buttons | Стиль шапки окна (*Auto / KDE Plasma Bar / Classic*) и переключатели кнопок Булавки (`📌`), Настроек и Обновления в шапке |
 | Fan animation | Анимация вращения иконок (включена по умолчанию) |
 | Show fan graphs / thresholds | Графики и пунктирные линии Warning/Critical |
 | Show fan names in graphs, Show RPM in graphs | Скрыть текст над каждым графиком |

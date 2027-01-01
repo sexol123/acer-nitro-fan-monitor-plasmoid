@@ -15,6 +15,7 @@ PlasmoidItem {
 
     Plasmoid.backgroundHints: PlasmaCore.Types.DefaultBackground | PlasmaCore.Types.ConfigurableBackground
     preferredRepresentation: compactRepresentation
+    hideOnWindowDeactivate: !popupPinned
 
     // ==========================================
     // CONSTANTS
@@ -27,11 +28,22 @@ PlasmoidItem {
     readonly property int kYAxisSteps: 5              // Number of Y-axis grid divisions
     readonly property bool systemGraph: graphStyle === 3 || graphStyle === 4
     readonly property int graphYAxisSteps: systemGraph ? 4 : kYAxisSteps
+    readonly property bool nativePlasmaTheme: themeIndex === 7
+    readonly property bool usePlasmoidHeading: headerStyle === 1 || (headerStyle === 0 && nativePlasmaTheme)
 
     // ==========================================
     // CONFIGURATION PROPERTIES
     // ==========================================
     property int updateInterval: Math.max(1000, plasmoid.configuration.updateInterval || 2000)
+    property int headerStyle: plasmoid.configuration.headerStyle !== undefined
+                              ? plasmoid.configuration.headerStyle : 0
+    property bool showPinButton: plasmoid.configuration.showPinButton !== undefined
+                                 ? plasmoid.configuration.showPinButton : true
+    property bool showConfigureButton: plasmoid.configuration.showConfigureButton !== undefined
+                                       ? plasmoid.configuration.showConfigureButton : true
+    property bool showHeaderRefresh: plasmoid.configuration.showHeaderRefresh !== undefined
+                                     ? plasmoid.configuration.showHeaderRefresh : true
+    property bool popupPinned: false
 
     onExpandedChanged: {
         if (expanded) {
@@ -180,8 +192,8 @@ PlasmoidItem {
     property color colorBgStart: themeIndex === 7 ? Kirigami.Theme.backgroundColor : (themeIndex === 6 ? "#f3f6f9" : (themeIndex === 5 ? "#20252b" : (themeIndex === 4 ? "#202020" : (themeIndex === 3 ? "#291416" : "#2a1b3d"))))
     property color colorBgEnd: themeIndex === 7 ? Kirigami.Theme.backgroundColor : (themeIndex === 6 ? "#dfe6ed" : (themeIndex === 5 ? "#111519" : (themeIndex === 4 ? "#101210" : (themeIndex === 3 ? "#140a0c" : "#1a0b2e"))))
     property color colorAccentPink: themeIndex === 7 ? Kirigami.Theme.positiveTextColor : (themeIndex === 6 ? "#294c70" : (themeIndex === 5 ? "#c6d5e3" : (themeIndex === 4 ? "#a8d84e" : (themeIndex === 3 ? "#ff7043" : "#ff75da"))))
-    property color colorAccentPurple: themeIndex === 7 ? Kirigami.Theme.textColor : (themeIndex === 6 ? "#54469a" : (themeIndex === 5 ? "#758ba0" : (themeIndex === 4 ? "#5b8c00" : (themeIndex === 3 ? "#e51b23" : "#a05bff"))))
-    property color colorAccentCyan: themeIndex === 7 ? Kirigami.Theme.linkColor : (themeIndex === 6 ? "#007da8" : (themeIndex === 5 ? "#55c8f2" : (themeIndex === 4 ? "#76b900" : (themeIndex === 3 ? "#ff343b" : "#00e8ff"))))
+    property color colorAccentPurple: themeIndex === 7 ? Kirigami.Theme.highlightColor : (themeIndex === 6 ? "#54469a" : (themeIndex === 5 ? "#758ba0" : (themeIndex === 4 ? "#5b8c00" : (themeIndex === 3 ? "#e51b23" : "#a05bff"))))
+    property color colorAccentCyan: themeIndex === 7 ? Kirigami.Theme.highlightColor : (themeIndex === 6 ? "#007da8" : (themeIndex === 5 ? "#55c8f2" : (themeIndex === 4 ? "#76b900" : (themeIndex === 3 ? "#ff343b" : "#00e8ff"))))
     property color colorTextMain: themeIndex === 7 ? Kirigami.Theme.textColor : (themeIndex === 6 ? "#20252b" : "#f4f0f7")
     property color colorWarning: themeIndex === 7 ? Kirigami.Theme.neutralTextColor : (themeIndex === 6 ? "#985600" : (themeIndex === 5 ? "#ffbf47" : "#ffb84d"))
     property color colorCritical: themeIndex === 7 ? Kirigami.Theme.negativeTextColor : (themeIndex === 6 ? "#c62828" : (themeIndex === 3 ? "#ff2633" : "#ff4757"))
@@ -485,6 +497,17 @@ PlasmoidItem {
             }
         }
 
+        function refreshView() {
+            root.chartNow = Date.now()
+            root.updateSensorData()
+            fullView.requestGraphPaint()
+        }
+
+        function triggerConfigure() {
+            let act = Plasmoid.internalAction("configure")
+            if (act) act.trigger()
+        }
+
         // Backdrop gradient to match Utterly Sweet
         Rectangle {
             anchors {
@@ -506,24 +529,118 @@ PlasmoidItem {
 
         ColumnLayout {
             anchors.fill: parent
-            anchors.margins: fullView.inPopupWindow ? 10 : 18
-            spacing: 16
+            spacing: 0
+
+            PlasmaExtras.PlasmoidHeading {
+                id: nativeHeaderBar
+                visible: root.usePlasmoidHeading
+                Layout.fillWidth: true
+                leftPadding: root.nativePlasmaTheme ? 8 : 10
+                rightPadding: root.nativePlasmaTheme ? 4 : 6
+
+                contentItem: RowLayout {
+                    spacing: 4
+
+                    Kirigami.Heading {
+                        level: 3
+                        text: "Acer Nitro Fan Monitor"
+                        color: Kirigami.Theme.textColor
+                        font.weight: Font.Normal
+                        Layout.fillWidth: true
+                        elide: Text.ElideRight
+                    }
+
+                    PlasmaComponents3.ToolButton {
+                        visible: root.showHeaderRefresh
+                        icon.name: "view-refresh"
+                        PlasmaComponents3.ToolTip.visible: hovered
+                        PlasmaComponents3.ToolTip.text: "Refresh"
+                        onClicked: fullView.refreshView()
+                    }
+
+                    PlasmaComponents3.ToolButton {
+                        visible: root.showConfigureButton
+                        icon.name: "configure"
+                        PlasmaComponents3.ToolTip.visible: hovered
+                        PlasmaComponents3.ToolTip.text: "Configure…"
+                        onClicked: fullView.triggerConfigure()
+                    }
+
+                    PlasmaComponents3.ToolButton {
+                        visible: root.showPinButton
+                        icon.name: "window-pin"
+                        checkable: true
+                        checked: root.popupPinned
+                        PlasmaComponents3.ToolTip.visible: hovered
+                        PlasmaComponents3.ToolTip.text: root.popupPinned ? "Unpin popup" : "Keep Open"
+                        onToggled: root.popupPinned = checked
+                    }
+                }
+            }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            Layout.leftMargin: fullView.inPopupWindow ? (root.nativePlasmaTheme ? 8 : 10) : 18
+            Layout.rightMargin: fullView.inPopupWindow ? (root.nativePlasmaTheme ? 8 : 10) : 18
+            Layout.bottomMargin: fullView.inPopupWindow ? (root.nativePlasmaTheme ? 8 : 10) : 18
+            Layout.topMargin: root.usePlasmoidHeading ? 8 : (fullView.inPopupWindow ? (root.nativePlasmaTheme ? 8 : 10) : 18)
+            spacing: root.nativePlasmaTheme ? 10 : 16
 
             // HEADER
             RowLayout {
+                visible: !root.usePlasmoidHeading
                 Layout.fillWidth: true
-                spacing: 12
+                spacing: root.nativePlasmaTheme ? 6 : 8
+
+                Kirigami.Heading {
+                    visible: root.nativePlasmaTheme
+                    level: 3
+                    text: "Acer Nitro Fan Monitor"
+                    color: Kirigami.Theme.textColor
+                    font.weight: Font.Normal
+                    Layout.fillWidth: true
+                    elide: Text.ElideRight
+                }
 
                 Text {
+                    visible: !root.nativePlasmaTheme
                     text: "Acer Nitro Fan Monitor"
-                    font.pixelSize: themeIndex === 7 ? 17 : 20
+                    font.pixelSize: 20
                     font.bold: true
                     font.family: "Inter, Noto Sans, sans-serif"
-                    color: themeIndex === 7 ? colorTextMain : colorAccentPink
+                    color: colorAccentPink
                     Layout.fillWidth: true
                 }
 
+                PlasmaComponents3.ToolButton {
+                    visible: root.nativePlasmaTheme
+                    icon.name: "view-refresh"
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    PlasmaComponents3.ToolTip.text: "Refresh"
+                    onClicked: fullView.refreshView()
+                }
+
+                PlasmaComponents3.ToolButton {
+                    visible: root.showConfigureButton
+                    icon.name: "configure"
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    PlasmaComponents3.ToolTip.text: "Configure…"
+                    onClicked: fullView.triggerConfigure()
+                }
+
+                PlasmaComponents3.ToolButton {
+                    visible: root.showPinButton
+                    icon.name: "window-pin"
+                    checkable: true
+                    checked: root.popupPinned
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    PlasmaComponents3.ToolTip.text: root.popupPinned ? "Unpin popup" : "Keep Open"
+                    onToggled: root.popupPinned = checked
+                }
+
                 ColumnLayout {
+                    visible: !root.nativePlasmaTheme
                     Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
 
                     Rectangle {
@@ -550,15 +667,32 @@ PlasmoidItem {
             }
 
             RowLayout {
-                visible: lastError !== "" || sensorSources !== ""
+                visible: root.nativePlasmaTheme || lastError !== "" || sensorSources !== ""
                 Layout.fillWidth: true
-                spacing: 0
+                spacing: 6
+
+                Rectangle {
+                    visible: root.nativePlasmaTheme
+                    Layout.preferredWidth: 7
+                    Layout.preferredHeight: 7
+                    radius: 3.5
+                    color: hasData ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
+                    Layout.alignment: Qt.AlignVCenter
+                }
 
                 PlasmaComponents3.Label {
-                    text: lastError
-                          ? lastError
-                          : "Reading from " + sensorSources
+                    text: {
+                        if (root.nativePlasmaTheme) {
+                            let base = hasData ? "Connected" : "No Data"
+                            let detail = lastError ? lastError : (sensorSources ? "Reading from " + sensorSources : "")
+                            return detail ? base + " · " + detail : base
+                        }
+                        return lastError
+                              ? lastError
+                              : "Reading from " + sensorSources
+                    }
                     color: lastError ? colorCritical : colorTextMuted
+                    font.pixelSize: root.nativePlasmaTheme ? Kirigami.Theme.smallFont.pixelSize : font.pixelSize
                     Layout.fillWidth: true
                     horizontalAlignment: Text.AlignLeft
                     wrapMode: Text.WordWrap
@@ -567,8 +701,75 @@ PlasmoidItem {
                 }
             }
 
+            Kirigami.Separator {
+                visible: root.nativePlasmaTheme && !root.usePlasmoidHeading
+                Layout.fillWidth: true
+            }
+
             // CONTROLS
             RowLayout {
+                visible: root.nativePlasmaTheme
+                Layout.fillWidth: true
+                spacing: 8
+
+                PlasmaComponents3.Label {
+                    visible: root.showGraphs
+                    text: "Range:"
+                }
+
+                PlasmaComponents3.ComboBox {
+                    id: nativeTimeRangeCombo
+                    visible: root.showGraphs
+                    Layout.preferredWidth: 132
+                    model: timeRangeOptions.map(option => option.text)
+                    currentIndex: {
+                        for (let i = 0; i < timeRangeOptions.length; i++) {
+                            if (timeRangeOptions[i].value === timeRange) return i
+                        }
+                        return 0
+                    }
+                    onActivated: {
+                        if (currentIndex >= 0 && currentIndex < timeRangeOptions.length) {
+                            timeRange = timeRangeOptions[currentIndex].value
+                            plasmoid.configuration.timeRange = timeRange
+                            chartNow = Date.now()
+                            fullView.requestGraphPaint()
+                        }
+                    }
+                }
+
+                PlasmaComponents3.Label {
+                    text: "Fans:"
+                }
+
+                PlasmaComponents3.ComboBox {
+                    id: nativeFanDisplayCombo
+                    Layout.preferredWidth: 126
+                    model: ["Both fans", "CPU fan", "GPU fan"]
+                    currentIndex: fanDisplayMode
+                    onActivated: {
+                        fanDisplayMode = currentIndex
+                        plasmoid.configuration.fanDisplayMode = currentIndex
+                    }
+                }
+
+                Item { Layout.fillWidth: true }
+
+                PlasmaComponents3.ToolButton {
+                    visible: root.nativePlasmaTheme && !(root.usePlasmoidHeading && root.showHeaderRefresh)
+                    icon.name: "view-refresh"
+                    PlasmaComponents3.ToolTip.visible: hovered
+                    PlasmaComponents3.ToolTip.text: "Refresh"
+                    onClicked: {
+                        chartNow = Date.now()
+                        updateSensorData()
+                        fullView.requestGraphPaint()
+                    }
+                }
+            }
+
+            RowLayout {
+                visible: !root.nativePlasmaTheme
                 Layout.fillWidth: true
 
                 Text {
@@ -640,6 +841,7 @@ PlasmoidItem {
 
                 QQC2.Button {
                     id: refreshButton
+                    visible: !(root.usePlasmoidHeading && root.showHeaderRefresh)
                     text: "Refresh"
                     implicitHeight: 32
                     leftPadding: 8
@@ -675,6 +877,7 @@ PlasmoidItem {
             }
 
             RowLayout {
+                visible: !root.nativePlasmaTheme
                 Layout.fillWidth: true
 
                 Text {
@@ -733,9 +936,21 @@ PlasmoidItem {
             }
 
             RowLayout {
+                visible: root.nativePlasmaTheme && root.showFanCards
+                Layout.fillWidth: true
+                spacing: 8
+                PlasmaComponents3.Label {
+                    text: "Fans"
+                    font.bold: true
+                    color: Kirigami.Theme.textColor
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+            }
+
+            RowLayout {
                 visible: root.showFanCards
                 Layout.fillWidth: true
-                spacing: 10
+                spacing: root.nativePlasmaTheme ? 16 : 10
 
                 Repeater {
                     model: fanDisplayMode === 0 ? ["CPU", "GPU"]
@@ -743,11 +958,24 @@ PlasmoidItem {
 
                     Rectangle {
                         required property string modelData
+                        required property int index
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 44
-                        radius: root.cornerRadius(height)
-                        color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.12)
+                        Layout.preferredWidth: 0
+                        Layout.preferredHeight: root.nativePlasmaTheme ? 28 : 44
+                        radius: root.nativePlasmaTheme ? 0 : root.cornerRadius(height)
+                        color: root.nativePlasmaTheme ? "transparent" : Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.12)
                         border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.35)
+                        border.width: root.nativePlasmaTheme ? 0 : 1
+
+                        Rectangle {
+                            visible: root.nativePlasmaTheme && index === 1
+                            anchors.left: parent.left
+                            anchors.leftMargin: -8
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 1
+                            height: 18
+                            color: Qt.rgba(root.colorTextMuted.r, root.colorTextMuted.g, root.colorTextMuted.b, 0.25)
+                        }
 
                         MouseArea {
                             anchors.fill: parent
@@ -761,24 +989,27 @@ PlasmoidItem {
 
                         RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
+                            anchors.leftMargin: root.nativePlasmaTheme ? 2 : 12
+                            anchors.rightMargin: root.nativePlasmaTheme ? 2 : 12
+                            spacing: 6
+
                             Text {
                                 visible: root.showFanNames
                                 text: modelData + " fan"
-                                color: root.themeIndex === 7 ? root.colorTextMain : root.getFanTextColor(modelData)
+                                color: root.nativePlasmaTheme ? root.colorTextMuted : root.getFanTextColor(modelData)
                                 font.pixelSize: 13
                                 Layout.fillWidth: true
+                                elide: Text.ElideRight
                             }
                             RowLayout {
-                                spacing: 5
-                                layoutDirection: root.isFanIconOnLeft(modelData) ? Qt.LeftToRight : Qt.RightToLeft
+                                spacing: 6
+                                layoutDirection: root.nativePlasmaTheme ? Qt.LeftToRight : (root.isFanIconOnLeft(modelData) ? Qt.LeftToRight : Qt.RightToLeft)
 
                                 Item {
-                                    Layout.preferredWidth: 18
-                                    Layout.preferredHeight: 18
-                                    implicitWidth: 18
-                                    implicitHeight: 18
+                                    Layout.preferredWidth: root.nativePlasmaTheme ? 16 : 18
+                                    Layout.preferredHeight: root.nativePlasmaTheme ? 16 : 18
+                                    implicitWidth: Layout.preferredWidth
+                                    implicitHeight: Layout.preferredHeight
                                     property real currentRpm: root.getFanRpmForRole(modelData)
 
                                     Canvas {
@@ -837,8 +1068,8 @@ PlasmoidItem {
                                         return rpm < 0 ? "--- RPM" : rpm + " RPM"
                                     }
                                     color: root.getFanTextColor(modelData)
-                                    font.pixelSize: 15
-                                    font.bold: true
+                                    font.pixelSize: root.nativePlasmaTheme ? 14 : 15
+                                    font.weight: root.nativePlasmaTheme ? Font.DemiBold : Font.Bold
                                 }
                             }
                         }
@@ -846,17 +1077,30 @@ PlasmoidItem {
                 }
             }
 
+            RowLayout {
+                visible: root.nativePlasmaTheme && root.showTemperature
+                Layout.fillWidth: true
+                spacing: 8
+                PlasmaComponents3.Label {
+                    text: "Temperatures"
+                    font.bold: true
+                    color: Kirigami.Theme.textColor
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+            }
+
             Rectangle {
                 visible: root.showTemperature
                 Layout.fillWidth: true
-                Layout.preferredHeight: 92
-                radius: root.cornerRadius(height)
-                color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.10)
+                Layout.preferredHeight: root.nativePlasmaTheme ? 66 : 92
+                radius: root.nativePlasmaTheme ? 0 : root.cornerRadius(height)
+                color: root.nativePlasmaTheme ? "transparent" : Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.10)
                 border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.32)
+                border.width: root.nativePlasmaTheme ? 0 : 1
 
                 RowLayout {
                     anchors.fill: parent
-                    anchors.margins: 10
+                    anchors.margins: root.nativePlasmaTheme ? 2 : 10
                     spacing: 8
 
                     Repeater {
@@ -919,16 +1163,16 @@ PlasmoidItem {
                                         Rectangle {
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width
-                                            height: 6
-                                            radius: 3
+                                            height: root.nativePlasmaTheme ? 4 : 6
+                                            radius: root.nativePlasmaTheme ? 2 : 3
                                             color: Qt.rgba(root.colorTextMuted.r, root.colorTextMuted.g, root.colorTextMuted.b, 0.22)
                                         }
                                         Rectangle {
                                             anchors.left: parent.left
                                             anchors.verticalCenter: parent.verticalCenter
                                             width: parent.width * temperatureProgress.normalizedValue
-                                            height: 6
-                                            radius: 3
+                                            height: root.nativePlasmaTheme ? 4 : 6
+                                            radius: root.nativePlasmaTheme ? 2 : 3
                                             color: root.getTemperatureColor(root.getFanTemperature(modelData === "Motherboard (EC)" ? "Motherboard" : modelData), modelData)
                                         }
                                     }
@@ -939,19 +1183,32 @@ PlasmoidItem {
                 }
             }
 
+            RowLayout {
+                visible: root.nativePlasmaTheme && root.controlProviderAvailable
+                Layout.fillWidth: true
+                spacing: 8
+                PlasmaComponents3.Label {
+                    text: "Fan Control"
+                    font.bold: true
+                    color: Kirigami.Theme.textColor
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+            }
+
             Rectangle {
                 visible: root.controlProviderAvailable
                 Layout.fillWidth: true
-                Layout.preferredHeight: controlPanelColumn.implicitHeight + 24
-                Layout.minimumHeight: controlPanelColumn.implicitHeight + 24
-                radius: root.cornerRadius(height)
-                color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.10)
+                Layout.preferredHeight: controlPanelColumn.implicitHeight + (root.nativePlasmaTheme ? 4 : 24)
+                Layout.minimumHeight: controlPanelColumn.implicitHeight + (root.nativePlasmaTheme ? 4 : 24)
+                radius: root.nativePlasmaTheme ? 0 : root.cornerRadius(height)
+                color: root.nativePlasmaTheme ? "transparent" : Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.10)
                 border.color: Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.32)
+                border.width: root.nativePlasmaTheme ? 0 : 1
 
                 ColumnLayout {
                     id: controlPanelColumn
                     anchors.fill: parent
-                    anchors.margins: 12
+                    anchors.margins: root.nativePlasmaTheme ? 2 : 12
                     spacing: 7
 
                     RowLayout {
@@ -960,11 +1217,17 @@ PlasmoidItem {
                             text: "Manual Fan Speed Control"
                             color: root.colorTextMain
                             font.pixelSize: 13
-                            font.bold: true
+                            font.bold: !root.nativePlasmaTheme
                             Layout.fillWidth: true
+                        }
+                        PlasmaComponents3.Switch {
+                            visible: root.nativePlasmaTheme
+                            checked: root.fanControlMode === "manual"
+                            onToggled: root.requestControl("mode", checked ? "manual" : "factory")
                         }
                         QQC2.Switch {
                             id: manualControlSwitch
+                            visible: !root.nativePlasmaTheme
                             checked: root.fanControlMode === "manual"
                             onToggled: root.requestControl("mode", checked ? "manual" : "factory")
                             indicator: Rectangle {
@@ -994,11 +1257,45 @@ PlasmoidItem {
                     }
 
                     RowLayout {
-                        visible: manualControlSwitch.checked
+                        visible: root.fanControlMode === "manual"
                         Layout.fillWidth: true
                         Text { text: "CPU Fan Speed"; color: root.colorTextMuted; font.pixelSize: 11 }
+                        PlasmaComponents3.Slider {
+                            id: nativeCpuSpeedSlider
+                            visible: root.nativePlasmaTheme
+                            Layout.fillWidth: true
+                            from: root.minManualFanPercent
+                            to: 100
+                            stepSize: 1
+                            live: true
+                            onMoved: root.cpuManualPercent = Math.round(value)
+                            onPressedChanged: {
+                                root.controlInteractionActive = pressed || nativeGpuSpeedSlider.pressed
+                                if (!pressed) {
+                                    let rounded = Math.round(value)
+                                    root.cpuManualPercent = rounded
+                                    root.requestControl("speed", "", "cpu", rounded)
+                                }
+                            }
+                            Binding {
+                                target: nativeCpuSpeedSlider
+                                property: "value"
+                                value: root.cpuManualPercent
+                                when: !nativeCpuSpeedSlider.pressed
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                onWheel: function(wheel) {
+                                    if (root.stepFanWheel("cpu", wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                        wheel.accepted = true
+                                    }
+                                }
+                            }
+                        }
                         QQC2.Slider {
                             id: cpuSpeedSlider
+                            visible: !root.nativePlasmaTheme
                             Layout.fillWidth: true
                             implicitHeight: 24
                             Layout.preferredHeight: 24
@@ -1058,14 +1355,48 @@ PlasmoidItem {
                                 color: root.getFanBaseIconColor("CPU")
                             }
                         }
-                        Text { text: Math.round(cpuSpeedSlider.value) + "%"; color: root.colorTextMain; font.bold: true; Layout.preferredWidth: 34 }
+                        Text { text: Math.round(root.cpuManualPercent) + "%"; color: root.colorTextMain; font.bold: !root.nativePlasmaTheme; Layout.preferredWidth: 34 }
                     }
                     RowLayout {
-                        visible: manualControlSwitch.checked
+                        visible: root.fanControlMode === "manual"
                         Layout.fillWidth: true
                         Text { text: "GPU Fan Speed"; color: root.colorTextMuted; font.pixelSize: 11 }
+                        PlasmaComponents3.Slider {
+                            id: nativeGpuSpeedSlider
+                            visible: root.nativePlasmaTheme
+                            Layout.fillWidth: true
+                            from: root.minManualFanPercent
+                            to: 100
+                            stepSize: 1
+                            live: true
+                            onMoved: root.gpuManualPercent = Math.round(value)
+                            onPressedChanged: {
+                                root.controlInteractionActive = pressed || nativeCpuSpeedSlider.pressed
+                                if (!pressed) {
+                                    let rounded = Math.round(value)
+                                    root.gpuManualPercent = rounded
+                                    root.requestControl("speed", "", "gpu", rounded)
+                                }
+                            }
+                            Binding {
+                                target: nativeGpuSpeedSlider
+                                property: "value"
+                                value: root.gpuManualPercent
+                                when: !nativeGpuSpeedSlider.pressed
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                acceptedButtons: Qt.NoButton
+                                onWheel: function(wheel) {
+                                    if (root.stepFanWheel("gpu", wheel.angleDelta.y, wheel.angleDelta.x, wheel.inverted)) {
+                                        wheel.accepted = true
+                                    }
+                                }
+                            }
+                        }
                         QQC2.Slider {
                             id: gpuSpeedSlider
+                            visible: !root.nativePlasmaTheme
                             Layout.fillWidth: true
                             implicitHeight: 24
                             Layout.preferredHeight: 24
@@ -1125,10 +1456,44 @@ PlasmoidItem {
                                 color: root.getFanBaseIconColor("GPU")
                             }
                         }
-                        Text { text: Math.round(gpuSpeedSlider.value) + "%"; color: root.colorTextMain; font.bold: true; Layout.preferredWidth: 34 }
+                        Text { text: Math.round(root.gpuManualPercent) + "%"; color: root.colorTextMain; font.bold: !root.nativePlasmaTheme; Layout.preferredWidth: 34 }
                     }
 
                     RowLayout {
+                        visible: root.nativePlasmaTheme
+                        Layout.fillWidth: true
+                        spacing: 7
+                        PlasmaComponents3.Button {
+                            Layout.fillWidth: true
+                            enabled: root.fanControlMode !== "manual"
+                            checkable: true
+                            autoExclusive: false
+                            checked: root.fanControlMode === "factory"
+                            text: "Factory (Quiet)"
+                            onClicked: root.requestControl("mode", "factory")
+                        }
+                        PlasmaComponents3.Button {
+                            Layout.fillWidth: true
+                            enabled: root.fanControlMode !== "manual"
+                            checkable: true
+                            autoExclusive: false
+                            checked: root.fanControlMode === "smart"
+                            text: "Smart Autofan"
+                            onClicked: root.requestControl("mode", "smart")
+                        }
+                        PlasmaComponents3.Button {
+                            Layout.fillWidth: true
+                            enabled: root.fanControlMode !== "manual"
+                            checkable: true
+                            autoExclusive: false
+                            checked: root.fanControlMode === "turbo"
+                            text: "TURBO (100%)"
+                            onClicked: root.requestControl("mode", "turbo")
+                        }
+                    }
+
+                    RowLayout {
+                        visible: !root.nativePlasmaTheme
                         Layout.fillWidth: true
                         spacing: 7
                         QQC2.Button {
@@ -1415,20 +1780,32 @@ PlasmoidItem {
                 wrapMode: Text.WordWrap
             }
 
+            RowLayout {
+                visible: root.nativePlasmaTheme && root.showGraphs
+                Layout.fillWidth: true
+                spacing: 8
+                PlasmaComponents3.Label {
+                    text: "History"
+                    font.bold: true
+                    color: Kirigami.Theme.textColor
+                }
+                Kirigami.Separator { Layout.fillWidth: true }
+            }
+
             // MAIN CHART AREA
             Rectangle {
                 visible: root.showGraphs
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumHeight: 200
-                color: graphStyle === 4 ? "transparent" : (graphStyle === 3 ? Qt.rgba(colorBgEnd.r, colorBgEnd.g, colorBgEnd.b, themeIndex === 1 ? 0.0 : 0.85) : (themeIndex === 1 || themeIndex === 7 ? "transparent" : Qt.rgba(0, 0, 0, 0.2)))
+                color: graphStyle === 4 || root.nativePlasmaTheme ? "transparent" : (graphStyle === 3 ? Qt.rgba(colorBgEnd.r, colorBgEnd.g, colorBgEnd.b, themeIndex === 1 ? 0.0 : 0.85) : (themeIndex === 1 ? "transparent" : Qt.rgba(0, 0, 0, 0.2)))
                 border.color: graphStyle === 4 ? Qt.rgba(colorTextMuted.r, colorTextMuted.g, colorTextMuted.b, 0.35) : (graphStyle === 3 ? Qt.rgba(colorTextMuted.r, colorTextMuted.g, colorTextMuted.b, 0.45) : Qt.rgba(colorAccentPurple.r, colorAccentPurple.g, colorAccentPurple.b, 0.4))
-                border.width: (themeIndex === 1 || themeIndex === 7) && !systemGraph ? 0 : 1
-                radius: root.cornerRadius(height)
+                border.width: (themeIndex === 1 || root.nativePlasmaTheme) && !systemGraph ? 0 : 1
+                radius: root.nativePlasmaTheme ? 0 : root.cornerRadius(height)
 
                 ColumnLayout {
                     anchors.fill: parent
-                    anchors.margins: 16
+                    anchors.margins: root.nativePlasmaTheme ? 2 : 16
                     spacing: 8
 
                     // One independent chart per selected fan.
@@ -1700,9 +2077,11 @@ PlasmoidItem {
                 }
 
         }
+        }
 
         Connections {
             target: root
+            function onTimeRangeChanged() { fullView.requestGraphPaint() }
             function onThemeIndexChanged() {
                 fullView.requestGraphPaint()
             }

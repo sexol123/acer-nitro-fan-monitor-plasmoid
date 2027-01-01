@@ -3,7 +3,7 @@
 %global dkms_ver 1.0.0
 
 Name:           acer-nitro-fan-monitor
-Version:        2.6.3
+Version:        2.6.4
 Release:        1%{?dist}
 Summary:        All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro laptops
 License:        GPL-2.0-only AND GPL-3.0-or-later
@@ -117,6 +117,9 @@ fi
 %config(noreplace) %{_sysconfdir}/modules-load.d/acer-nitro-ec-control.conf
 
 %changelog
+* Fri Jan 01 2027 sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid> - 2.6.4-1
+- Redesign Plasma System theme with native controls, PlasmoidHeading, and configurable pin/settings/refresh header buttons.
+
 * Fri Jan 01 2027 sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid> - 2.6.3-1
 - Expand DKMS driver to support AN515-44/46/54/55/56/57/58 and AN517-55 plus force=1 override.
 

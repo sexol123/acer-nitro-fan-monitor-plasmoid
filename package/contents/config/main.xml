@@ -165,5 +165,25 @@
             <default>false</default>
         </entry>
 
+        <entry name="headerStyle" type="int">
+            <label>Popup Header Style</label>
+            <default>0</default>
+        </entry>
+
+        <entry name="showPinButton" type="bool">
+            <label>Show pin button in header</label>
+            <default>true</default>
+        </entry>
+
+        <entry name="showConfigureButton" type="bool">
+            <label>Show configure button in header</label>
+            <default>true</default>
+        </entry>
+
+        <entry name="showHeaderRefresh" type="bool">
+            <label>Show refresh icon in KDE header</label>
+            <default>true</default>
+        </entry>
+
     </group>
 </kcfg>

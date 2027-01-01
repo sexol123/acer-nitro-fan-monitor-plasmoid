@@ -355,7 +355,7 @@ class PackageSanityTests(unittest.TestCase):
 
     def test_metadata_version(self):
         version = META["KPlugin"]["Version"]
-        self.assertEqual(version, "2.6.3")
+        self.assertEqual(version, "2.6.4")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
         self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
@@ -623,6 +623,14 @@ class AcerEcBackendTests(unittest.TestCase):
 class Round2Tests(unittest.TestCase):
     def test_plasma_system_theme_and_graph(self):
         self.assertIn("themeIndex === 7 ? Kirigami.Theme.backgroundColor", MAIN)
+        self.assertIn("nativePlasmaTheme: themeIndex === 7", MAIN)
+        self.assertIn("PlasmaComponents3.ComboBox", MAIN)
+        self.assertIn("PlasmaComponents3.Switch", MAIN)
+        self.assertIn("PlasmaComponents3.Slider", MAIN)
+        self.assertIn("PlasmaComponents3.Button", MAIN)
+        self.assertIn("PlasmaComponents3.ToolButton", MAIN)
+        self.assertIn("Kirigami.Separator", MAIN)
+        self.assertIn("Kirigami.Heading", MAIN)
         self.assertIn("graphStyle === 4", MAIN)
         cfg = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
         self.assertIn("Plasma System (follows KDE theme)", cfg)
@@ -631,10 +639,17 @@ class Round2Tests(unittest.TestCase):
     def test_new_display_options_declared_everywhere(self):
         xml = (ROOT / "package/contents/config/main.xml").read_text()
         cfg = (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text()
-        for name in ("showCompactRpm", "showGraphFanNames", "showGraphRpm", "showFanCards"):
+        for name in ("showCompactRpm", "showGraphFanNames", "showGraphRpm", "showFanCards",
+                     "headerStyle", "showPinButton", "showConfigureButton", "showHeaderRefresh"):
             self.assertIn(f'name="{name}"', xml)
             self.assertIn(f"cfg_{name}", cfg)
             self.assertIn(name, MAIN)
+        self.assertIn("PlasmaExtras.PlasmoidHeading", MAIN)
+        self.assertIn("hideOnWindowDeactivate: !popupPinned", MAIN)
+        self.assertIn('icon.name: "window-pin"', MAIN)
+        self.assertNotIn("open-menu-symbolic", MAIN)
+        self.assertNotIn("showActionsMenu", xml)
+        self.assertIn('Plasmoid.internalAction("configure")', MAIN)
 
     def test_installer_keeps_shared_runtime_dir(self):
         script = (ROOT / "system/remove-readonly-ec-reader.sh").read_text()

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.6.4] - 2027-01-01
+
+- Redesigned the **Plasma System** theme (`themeIndex === 7`) to look native alongside KDE Plasma widgets: borderless flat layout with `Kirigami.Separator` section headers (`Fans`, `Temperatures`, `Fan Control`, `History`), symmetrical 50/50 CPU/GPU fan row with centered hairline divider, `Kirigami.Theme.highlightColor` accents, and native `PlasmaComponents3` controls (`ComboBox`, `Switch`, `Slider`, `Button`, `ToolButton`).
+- Added configurable popup header options in *Configure… → Appearance* (`headerStyle`: *Auto / KDE Plasma Bar / Classic*; plus individual toggles for **Pin (`📌`)** keep-open mode via `hideOnWindowDeactivate`, **Settings (`configure`)**, and **Header Refresh (`view-refresh`)**), powered by `PlasmaExtras.PlasmoidHeading`.
+
 ## [2.6.3] - 2027-01-01
 
 - Expanded the bundled `acer-nitro-ec-control` DKMS kernel driver and installer (`advanced/install-hwmon-control-driver.sh`) from AN515-44-only to all upstream Acer Nitro AN515/AN517 models (`AN515-44`, `AN515-46`, `AN515-54`, `AN515-55`, `AN515-56`, `AN515-57`, `AN515-58`, `AN517-55`) with per-model temperature register selection, DMI modalias entries, and an opt-in `force=1` (`FORCE=1`) override for unlisted models.

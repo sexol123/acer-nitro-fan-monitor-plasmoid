@@ -37,6 +37,10 @@ KCM.SimpleKCM {
     property alias cfg_temperatureWarning: temperatureWarningSpinBox.value
     property alias cfg_temperatureCritical: temperatureCriticalSpinBox.value
     property alias cfg_allowZeroFanSpeed: allowZeroFanSpeedCheckBox.checked
+    property alias cfg_headerStyle: headerStyleComboBox.currentIndex
+    property alias cfg_showPinButton: showPinButtonCheckBox.checked
+    property alias cfg_showConfigureButton: showConfigureButtonCheckBox.checked
+    property alias cfg_showHeaderRefresh: showHeaderRefreshCheckBox.checked
 
     Kirigami.FormLayout {
         id: formLayout
@@ -82,6 +86,33 @@ KCM.SimpleKCM {
             Layout.maximumWidth: 250
             Kirigami.FormData.label: "Mode Buttons:"
             model: ["Filled (accent colors)", "Outline", "Flat (system look)"]
+        }
+
+        QQC2.ComboBox {
+            id: headerStyleComboBox
+            Layout.preferredWidth: 250
+            Layout.maximumWidth: 250
+            Kirigami.FormData.label: "Popup Header:"
+            model: ["Auto (KDE Bar in Plasma System)", "KDE Plasma Bar (all themes)", "Classic (inline title)"]
+        }
+
+        QQC2.CheckBox {
+            id: showPinButtonCheckBox
+            Kirigami.FormData.label: "Header Buttons:"
+            text: "Show pin (keep open) button"
+            checked: true
+        }
+
+        QQC2.CheckBox {
+            id: showConfigureButtonCheckBox
+            text: "Show settings button"
+            checked: true
+        }
+
+        QQC2.CheckBox {
+            id: showHeaderRefreshCheckBox
+            text: "Show refresh icon in KDE header"
+            checked: true
         }
 
         RowLayout {
@@ -424,7 +455,7 @@ KCM.SimpleKCM {
 
         QQC2.Label {
             Kirigami.FormData.label: "Version:"
-            text: "2.6.3"
+            text: "2.6.4"
         }
 
         QQC2.Label {

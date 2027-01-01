@@ -1,7 +1,7 @@
 # Maintainer: sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid>
 
 pkgname=acer-nitro-fan-monitor
-pkgver=2.6.3
+pkgver=2.6.4
 pkgrel=1
 pkgdesc='All-in-one KDE Plasma 6 fan monitor, DKMS driver, and fan control service for Acer Nitro AN515/AN517 laptops'
 arch=('any')

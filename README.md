@@ -121,8 +121,8 @@ To pull the latest release from GitHub and automatically refresh your installed 
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.3.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.3.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.4.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.4.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
@@ -136,10 +136,10 @@ For read-only `ec-reader` mode, widget-only setups, or non-systemd init systems,
 ```sh
 # Debian / Ubuntu / PikaOS (local build or downloaded from Releases)
 python3 packaging/deb/build_deb.py
-sudo apt install ./dist/acer-nitro-fan-monitor_2.6.3_all.deb
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.4_all.deb
 
 # Fedora / RPM
-sudo dnf install ./acer-nitro-fan-monitor-2.6.3-*.noarch.rpm
+sudo dnf install ./acer-nitro-fan-monitor-2.6.4-*.noarch.rpm
 
 # Arch Linux (from packaging/arch/PKGBUILD or downloaded .pkg.tar.zst)
 cd packaging/arch && makepkg -si
@@ -198,6 +198,7 @@ sudo python3 advanced/fan_control_service.py
 | --- | --- |
 | Widget theme, Graph style | Look of widget and graphs (8 themes, 5 graph styles) |
 | Mode buttons, Corner roundness | Button style (Filled / Outline / Flat) and corner radius |
+| Popup Header & Buttons | Header bar style (*Auto / KDE Plasma Bar / Classic*) and toggles for Pin (`📌`), Settings, and Header Refresh |
 | Fan animation | Toggle fan icon rotation (enabled by default) |
 | Show fan graphs / thresholds | Graphs and dashed warning/critical lines |
 | Show fan names in graphs, Show RPM in graphs | Hide the text above each graph |
