@@ -1,0 +1,8 @@
+post_install() {
+    echo "If you previously installed a user-local copy via install.sh or kpackagetool6, remove it first:"
+    echo "  kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor"
+}
+
+post_upgrade() {
+    post_install
+}

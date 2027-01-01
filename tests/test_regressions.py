@@ -1,21 +1,27 @@
 import json
+import os
 import re
+import shutil
+import subprocess
 import unittest
 from pathlib import Path
 import xml.etree.ElementTree as ET
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "package/contents/code"))
 sys.path.insert(0, str(ROOT / "system"))
 sys.path.insert(0, str(ROOT / "advanced"))
+sys.path.insert(0, str(ROOT / "packaging/deb"))
 from sensor_backends import SensorUnavailable, decode_fan_rpm, read_acer_ec, read_hwmon
 from sensor_manager import collect
 from sensor_manager import read_published_ec
 from acer_nitro_ec_publisher import decode as decode_published_ec
 from acer_nitro_ec_publisher import check_write_protection, publish
-from fan_control_service import apply_smart, check_low_speed_safety, set_mode, set_speed
+from fan_control_service import apply_smart, check_low_speed_safety, find_hwmon, read_status, set_mode, set_speed
+import build_deb
 MAIN = (ROOT / "package/contents/ui/main.qml").read_text(encoding="utf-8")
 CONFIG = (ROOT / "package/contents/config/main.xml").read_text(encoding="utf-8")
 META = json.loads((ROOT / "package/metadata.json").read_text(encoding="utf-8"))
@@ -349,13 +355,27 @@ class PackageSanityTests(unittest.TestCase):
 
     def test_metadata_version(self):
         version = META["KPlugin"]["Version"]
-        self.assertEqual(version, "2.6.0")
+        self.assertEqual(version, "2.6.1")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
         self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "README.md").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "README.ru.md").read_text(encoding="utf-8"))
         self.assertIn(f"## [{version}]", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"))
+        self.assertIn(f"Version:        {version}", (ROOT / "packaging/rpm/acer-nitro-fan-monitor.spec").read_text(encoding="utf-8"))
+        self.assertIn(f"pkgver={version}", (ROOT / "packaging/arch/PKGBUILD").read_text(encoding="utf-8"))
+
+    def test_distro_packaging_and_release_workflow_present(self):
+        self.assertTrue((ROOT / "packaging/deb/build_deb.py").is_file())
+        spec = (ROOT / "packaging/rpm/acer-nitro-fan-monitor.spec").read_text(encoding="utf-8")
+        self.assertIn("%package ec-reader", spec)
+        self.assertIn("%package dkms", spec)
+        pkgbuild = (ROOT / "packaging/arch/PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn("'acer-nitro-fan-monitor-ec-reader'", pkgbuild)
+        self.assertIn("'acer-nitro-fan-monitor-dkms'", pkgbuild)
+        workflow = (ROOT / ".github/workflows/release-packages.yml").read_text(encoding="utf-8")
+        for job in ("build-plasmoid-and-deb:", "build-rpm:", "build-arch:", "publish-release:"):
+            self.assertIn(job, workflow)
 
     def test_config_xml_is_well_formed(self):
         ET.fromstring(CONFIG)
@@ -718,6 +738,224 @@ class Round2Tests(unittest.TestCase):
             with self.assertRaises(ValueError) as ctx:
                 set_speed(hwmon, "cpu", 10, allow_low_speed=True)
             self.assertIn("SAFETY_BLOCKED", str(ctx.exception))
+
+    def test_sensor_polling_uses_update_interval_and_has_watchdog_and_scoped_fullview(self):
+        self.assertNotIn("kIdleUpdateInterval", MAIN)
+        self.assertIn("Math.max(1000, plasmoid.configuration.updateInterval || 2000)", MAIN)
+        self.assertIn("interval: updateInterval", MAIN)
+        self.assertIn("id: sensorWatchdog", MAIN)
+        self.assertIn("running: root.isUpdating", MAIN)
+        self.assertIn("executableDataSource.disconnectSource(pending[i])", MAIN)
+        self.assertIn("finally {\n                root.isUpdating = false", MAIN)
+        self.assertIn("onExpandedChanged:", MAIN)
+        full_block = MAIN[MAIN.index("fullRepresentation: Item {"):MAIN.index("// TIMERS")]
+        self.assertIn("fullView.requestGraphPaint()", full_block)
+        self.assertIn("kChartRefreshInterval", full_block)
+        outside_full = MAIN[:MAIN.index("fullRepresentation: Item {")] + MAIN[MAIN.index("// TIMERS"):]
+        self.assertNotIn("fullView.", outside_full)
+
+
+class BackendAndServiceEdgeCaseTests(unittest.TestCase):
+    def test_read_published_ec_rejects_corrupt_skewed_error_and_out_of_range(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.json"
+            self.assertEqual(read_published_ec(str(missing)), ({}, ""))
+
+            bad_json = Path(directory) / "bad.json"
+            bad_json.write_text("{not-json", encoding="utf-8")
+            fans, err = read_published_ec(str(bad_json))
+            self.assertEqual(fans, {})
+            self.assertIn("Invalid", err)
+
+            now = time.time()
+            skewed = Path(directory) / "skewed.json"
+            skewed.write_text(json.dumps({"timestamp": now + 30, "fans": {"CPU": 1500}}), encoding="utf-8")
+            fans, err = read_published_ec(str(skewed), now=now)
+            self.assertEqual(fans, {})
+            self.assertIn("stale", err)
+
+            err_payload = Path(directory) / "err.json"
+            err_payload.write_text(json.dumps({"timestamp": now, "error": "ec_io_error", "fans": {}}), encoding="utf-8")
+            fans, err = read_published_ec(str(err_payload), now=now)
+            self.assertEqual(fans, {})
+            self.assertIn("ec_io_error", err)
+
+            for bogus in (-1, 65536, "fast"):
+                bad_rpm = Path(directory) / "bad_rpm.json"
+                bad_rpm.write_text(json.dumps({"timestamp": now, "fans": {"CPU": bogus}}), encoding="utf-8")
+                fans, err = read_published_ec(str(bad_rpm), now=now)
+                self.assertEqual(fans, {})
+                self.assertIn("Invalid", err)
+
+    def test_read_hwmon_handles_generic_chips_bounds_and_unreadable_entries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            amdgpu = root / "hwmon0"
+            amdgpu.mkdir()
+            (amdgpu / "name").write_text("amdgpu\n", encoding="ascii")
+            (amdgpu / "fan1_input").write_text("1450\n", encoding="ascii")
+            (amdgpu / "fan2_input").write_text("100001\n", encoding="ascii")  # > 100000 rejected
+            (amdgpu / "temp1_input").write_text("42500\n", encoding="ascii")
+            (amdgpu / "temp2_input").write_text("250000\n", encoding="ascii")  # > 200000 rejected
+            (amdgpu / "temp3_input").write_text("not-an-int\n", encoding="ascii")
+
+            broken = root / "hwmon1"
+            broken.mkdir()
+            (broken / "name").write_text("acer_nitro_ec\n", encoding="ascii")
+            (broken / "fan1_input").write_text("", encoding="ascii")
+
+            fans, temps = read_hwmon(str(root))
+            self.assertEqual(fans, {"amdgpu / fan1": 1450})
+            self.assertEqual(temps, {"amdgpu / temp1": 42.5})
+
+    def test_find_hwmon_prefers_control_device_over_readonly_sibling(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            readonly_dev = root / "devices/acer-nitro-ec"
+            control_dev = root / "devices/acer-nitro-ec-control"
+            readonly_dev.mkdir(parents=True)
+            control_dev.mkdir(parents=True)
+
+            for idx, dev in ((0, readonly_dev), (1, control_dev)):
+                hw = root / f"hwmon{idx}"
+                hw.mkdir()
+                (hw / "name").write_text("acer_nitro_ec\n", encoding="ascii")
+                (hw / "device").symlink_to(dev)
+                for fn in ("fan1_input", "fan2_input", "pwm1", "pwm2", "pwm1_enable", "pwm2_enable"):
+                    (hw / fn).write_text("0\n", encoding="ascii")
+
+            self.assertEqual(find_hwmon(str(root)), root / "hwmon1")
+
+    def test_control_service_status_modes_and_low_speed_sensor_failure_revert(self):
+        with tempfile.TemporaryDirectory() as directory:
+            hwmon = Path(directory)
+            for name, value in {
+                "pwm1_enable": "2", "pwm2_enable": "2",
+                "pwm1": "51", "pwm2": "128",
+                "temp1_input": "50000", "temp2_input": "48000", "temp3_input": "45000",
+            }.items():
+                (hwmon / name).write_text(value, encoding="ascii")
+
+            self.assertEqual(read_status(hwmon, False)["mode"], "factory")
+            self.assertEqual(read_status(hwmon, True)["mode"], "smart")
+
+            (hwmon / "pwm1_enable").write_text("1", encoding="ascii")
+            self.assertEqual(read_status(hwmon, False)["mode"], "mixed")
+
+            set_mode(hwmon, "turbo")
+            self.assertEqual(read_status(hwmon, False)["mode"], "turbo")
+
+            set_mode(hwmon, "manual")
+            with self.assertRaises(ValueError):
+                set_speed(hwmon, "cpu", True, allow_low_speed=True)
+
+            set_speed(hwmon, "cpu", 10, allow_low_speed=True)
+            # Corrupt temp2 simulates missing/unreadable temperature sensor while < 20%.
+            (hwmon / "temp2_input").write_text("err", encoding="ascii")
+            tripped, msg = check_low_speed_safety(hwmon)
+            self.assertTrue(tripped)
+            self.assertIn("unavailable", msg)
+            self.assertEqual((hwmon / "pwm1_enable").read_text(), "2")
+            self.assertEqual((hwmon / "pwm2_enable").read_text(), "2")
+
+
+class PackagingTests(unittest.TestCase):
+    def test_copy_clean_tree_filters_build_artifacts_and_preserves_modes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "src"
+            dst = Path(tmp) / "dst"
+            (src / "__pycache__").mkdir(parents=True)
+            (src / "__pycache__/mod.cpython-314.pyc").write_bytes(b"pyc")
+            (src / ".hidden").write_text("secret", encoding="utf-8")
+            (src / "driver.o").write_bytes(b"obj")
+            (src / "driver.ko").write_bytes(b"ko")
+            (src / "driver.mod.c").write_text("modc", encoding="utf-8")
+            (src / "Module.symvers").write_text("sym", encoding="utf-8")
+            (src / "script.py").write_text("#!/usr/bin/env python3\n", encoding="utf-8")
+            (src / "script.py").chmod(0o755)
+            (src / "ui.qml").write_text("import QtQuick\n", encoding="utf-8")
+            (src / "ui.qml").chmod(0o644)
+
+            build_deb.copy_clean_tree(src, dst)
+
+            self.assertFalse((dst / "__pycache__").exists())
+            self.assertFalse((dst / ".hidden").exists())
+            self.assertFalse((dst / "driver.o").exists())
+            self.assertFalse((dst / "driver.ko").exists())
+            self.assertFalse((dst / "driver.mod.c").exists())
+            self.assertFalse((dst / "Module.symvers").exists())
+            self.assertTrue((dst / "script.py").is_file())
+            self.assertEqual((dst / "script.py").stat().st_mode & 0o777, 0o755)
+            self.assertTrue((dst / "ui.qml").is_file())
+            self.assertEqual((dst / "ui.qml").stat().st_mode & 0o777, 0o644)
+
+    def test_deb_build_produces_clean_valid_packages(self):
+        if shutil.which("dpkg-deb") is None:
+            self.skipTest("dpkg-deb not available")
+        version = META["KPlugin"]["Version"]
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(
+                [sys.executable, str(ROOT / "packaging/deb/build_deb.py"), "--out-dir", tmp],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            base_deb = Path(tmp) / f"acer-nitro-fan-monitor_{version}_all.deb"
+            reader_deb = Path(tmp) / f"acer-nitro-fan-monitor-ec-reader_{version}_all.deb"
+            dkms_deb = Path(tmp) / f"acer-nitro-fan-monitor-dkms_{version}_all.deb"
+            for deb in (base_deb, reader_deb, dkms_deb):
+                self.assertTrue(deb.is_file(), f"Missing built deb: {deb}")
+
+            base_contents = subprocess.check_output(["dpkg-deb", "-c", str(base_deb)], text=True)
+            self.assertIn("usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/metadata.json", base_contents)
+            self.assertIn("contents/ui/main.qml", base_contents)
+            self.assertNotIn("__pycache__", base_contents)
+            self.assertNotIn(".pyc", base_contents)
+
+            reader_info = subprocess.check_output(["dpkg-deb", "-I", str(reader_deb)], text=True)
+            self.assertIn(f"Depends: acer-nitro-fan-monitor (= {version})", reader_info)
+            self.assertIn("Conflicts: acer-nitro-fan-monitor-dkms", reader_info)
+            reader_contents = subprocess.check_output(["dpkg-deb", "-c", str(reader_deb)], text=True)
+            self.assertIn("/usr/libexec/acer-nitro-fan-monitor/ec-publisher.py", reader_contents.replace("./", "/"))
+            self.assertIn("usr/lib/systemd/system/acer-nitro-ec-reader.service", reader_contents)
+
+            dkms_info = subprocess.check_output(["dpkg-deb", "-I", str(dkms_deb)], text=True)
+            self.assertIn(f"Depends: acer-nitro-fan-monitor (= {version}), dkms", dkms_info)
+            self.assertIn("Conflicts: acer-nitro-fan-monitor-ec-reader", dkms_info)
+            dkms_contents = subprocess.check_output(["dpkg-deb", "-c", str(dkms_deb)], text=True)
+            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/acer-nitro-ec-control.c", dkms_contents)
+            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/dkms.conf", dkms_contents)
+            self.assertIn("usr/libexec/acer-nitro-fan-monitor/fan_control_service.py", dkms_contents)
+            for forbidden in (".ko", ".o ", ".mod", "Module.symvers", "__pycache__", ".pyc"):
+                self.assertNotIn(forbidden, dkms_contents)
+
+    def test_rpm_arch_and_github_workflow_integrity(self):
+        spec = (ROOT / "packaging/rpm/acer-nitro-fan-monitor.spec").read_text(encoding="utf-8")
+        self.assertIn("BuildArch:      noarch", spec)
+        self.assertIn("Conflicts:      %{name}-dkms", spec)
+        self.assertIn("Conflicts:      %{name}-ec-reader", spec)
+        self.assertIn("%config(noreplace)", spec)
+        self.assertIn("groupadd --system acer-nitro-control", spec)
+        self.assertIn("/usr/libexec/acer-nitro-fan-monitor/fan_control_service.py", spec)
+
+        pkgbuild = (ROOT / "packaging/arch/PKGBUILD").read_text(encoding="utf-8")
+        self.assertIn("acer-nitro-fan-monitor-plasmoid-$pkgver", pkgbuild)
+        self.assertIn("conflicts=('acer-nitro-fan-monitor-dkms')", pkgbuild)
+        self.assertIn("conflicts=('acer-nitro-fan-monitor-ec-reader')", pkgbuild)
+        res = subprocess.run(["bash", "-n", str(ROOT / "packaging/arch/PKGBUILD")], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        for hook in sorted((ROOT / "packaging/arch").glob("*.install")):
+            res = subprocess.run(["sh", "-n", str(hook)], capture_output=True, text=True)
+            self.assertEqual(res.returncode, 0, res.stderr)
+
+        wf = (ROOT / ".github/workflows/release-packages.yml").read_text(encoding="utf-8")
+        self.assertIn("--exclude='*.ko'", wf)
+        self.assertIn("--exclude='*.o'", wf)
+        self.assertIn("--exclude='__pycache__'", wf)
+        self.assertIn("su -s /bin/bash builder", wf)
+        self.assertIn("makepkg --noconfirm", wf)
+        self.assertIn("sha256sum * > SHA256SUMS.txt", wf)
+        self.assertIn("startsWith(github.ref, 'refs/tags/')", wf)
 
 
 if __name__ == "__main__":

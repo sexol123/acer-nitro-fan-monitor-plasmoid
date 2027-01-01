@@ -33,6 +33,8 @@ def check_versions_and_plasmoid(errors):
         ("install.sh", expected_archive),
         ("README.md", expected_archive),
         ("README.ru.md", expected_archive),
+        ("packaging/rpm/acer-nitro-fan-monitor.spec", f"Version:        {version}"),
+        ("packaging/arch/PKGBUILD", f"pkgver={version}"),
     ]
     for rel, needle in checks:
         text = (ROOT / rel).read_text(encoding="utf-8")
@@ -136,6 +138,7 @@ def check_xml_and_scripts(errors):
     py_files = [
         "tools/build_plasmoid.py",
         "tools/check_release.py",
+        "packaging/deb/build_deb.py",
         "package/contents/code/sensor_backends.py",
         "package/contents/code/sensor_manager.py",
         "system/acer_nitro_ec_publisher.py",

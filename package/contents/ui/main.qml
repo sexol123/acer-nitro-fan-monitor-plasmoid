@@ -21,7 +21,6 @@ PlasmoidItem {
     // ==========================================
     readonly property int kMaxRpmScale: 5000          // Y-axis max for chart
     readonly property int kAnimationFpsInterval: 33   // Smooth animation, about 30 FPS
-    readonly property int kIdleUpdateInterval: 30000  // Sensor poll interval when panel is closed
     readonly property int kChartRefreshInterval: 30000 // Chart horizontal-slide refresh (ms)
     readonly property int kMaxHistoryHours: 8         // Keep enough data for the widest graph range
     readonly property int kMaxHistoryPoints: 30000    // Covers 8 hours even at a 1-second poll interval
@@ -32,7 +31,15 @@ PlasmoidItem {
     // ==========================================
     // CONFIGURATION PROPERTIES
     // ==========================================
-    property int updateInterval: plasmoid.configuration.updateInterval || 5000
+    property int updateInterval: Math.max(1000, plasmoid.configuration.updateInterval || 2000)
+
+    onExpandedChanged: {
+        if (expanded) {
+            chartNow = Date.now()
+            updateSensorData()
+            if (!controlRequestPending && !controlInteractionActive) requestControlStatus()
+        }
+    }
     property bool showTemperature: plasmoid.configuration.showTemperature !== undefined
                                    ? plasmoid.configuration.showTemperature : true
     property int cornerRoundness: plasmoid.configuration.cornerRoundness !== undefined
@@ -1693,7 +1700,6 @@ PlasmoidItem {
                 }
 
         }
-        }
 
         Connections {
             target: root
@@ -1718,17 +1724,44 @@ PlasmoidItem {
             function onGpuFanIconColorChanged() { fullView.requestGraphPaint() }
         }
 
+        /** Periodic chart refresh timer – advances the time window even when RPM is unchanged. */
+        Timer {
+            interval: kChartRefreshInterval
+            repeat: true
+            running: root.expanded
+            onTriggered: {
+                root.chartNow = Date.now()
+                fullView.requestGraphPaint()
+            }
+        }
+        }
+
     // ==========================================
     // TIMERS
     // ==========================================
 
-    /** Main sensor update timer. Polls faster when expanded. */
+    /** Main sensor update timer. Follows configured updateInterval whether open or collapsed. */
     Timer {
         id: updateTimer
-        interval: expanded ? updateInterval : kIdleUpdateInterval
+        interval: updateInterval
         repeat: true
         running: true
         onTriggered: updateSensorData()
+    }
+
+    // Safety net: never leave sensor polling stuck if an executable source stalls across suspend/resume.
+    Timer {
+        id: sensorWatchdog
+        interval: 6000
+        repeat: false
+        running: root.isUpdating
+        onTriggered: {
+            root.isUpdating = false
+            let pending = executableDataSource.connectedSources.slice()
+            for (let i = 0; i < pending.length; i++) executableDataSource.disconnectSource(pending[i])
+            updateTimer.restart()
+            root.updateSensorData()
+        }
     }
 
     P5Support.DataSource {
@@ -1737,8 +1770,11 @@ PlasmoidItem {
         connectedSources: []
         onNewData: function(sourceName, data) {
             disconnectSource(sourceName)
-            root.parseSensorResult(data.stdout || "")
-            root.isUpdating = false
+            try {
+                root.parseSensorResult(data.stdout || "")
+            } finally {
+                root.isUpdating = false
+            }
         }
     }
 
@@ -1797,18 +1833,6 @@ PlasmoidItem {
         triggeredOnStart: true
         onTriggered: {
             if (!root.controlRequestPending && !root.controlInteractionActive) root.requestControlStatus()
-        }
-    }
-
-    /** Periodic chart refresh timer – advances the time window even when RPM is unchanged. */
-    Timer {
-        interval: kChartRefreshInterval
-        repeat: true
-        running: expanded
-        onTriggered: {
-            chartNow = Date.now()
-            fullView.requestGraphPaint()
-
         }
     }
 

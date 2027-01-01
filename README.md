@@ -121,11 +121,37 @@ To pull the latest release from GitHub and automatically refresh your installed 
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.0.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.0.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.1.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.1.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
+
+### Packages (`.deb`, `.rpm`, Arch Linux)
+
+Prebuilt `.deb`, `.rpm`, `.pkg.tar.zst`, and `.plasmoid` artifacts are built automatically by GitHub Actions (`.github/workflows/release-packages.yml`) and attached to tagged [GitHub Releases](https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid/releases). Each distro splits into three packages (base widget + one of the two mutually exclusive providers):
+
+- `acer-nitro-fan-monitor` — KDE Plasma 6 widget installed system-wide to `/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/`
+- `acer-nitro-fan-monitor-ec-reader` *(conflicts with `-dkms`)* — Provider 1 read-only EC service (`ec_sys` with `write_support=0`)
+- `acer-nitro-fan-monitor-dkms` *(conflicts with `-ec-reader`)* — Provider 2 AN515-44 DKMS hwmon driver + fan control service
+
+```sh
+# Debian / Ubuntu / PikaOS (local build or downloaded from Releases)
+python3 packaging/deb/build_deb.py
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.1_all.deb ./dist/acer-nitro-fan-monitor-ec-reader_2.6.1_all.deb
+# or with AN515-44 fan control instead of ec-reader:
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.1_all.deb ./dist/acer-nitro-fan-monitor-dkms_2.6.1_all.deb
+
+# Fedora / RPM
+sudo dnf install ./acer-nitro-fan-monitor-2.6.1-*.noarch.rpm ./acer-nitro-fan-monitor-dkms-2.6.1-*.noarch.rpm
+
+# Arch Linux (from packaging/arch/PKGBUILD or downloaded .pkg.tar.zst)
+cd packaging/arch && makepkg -si
+```
+
+> **Package notes:**
+> 1. If you previously installed a user-local widget via `./install.sh` or `kpackagetool6`, remove it so Plasma loads the system package: `kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor`.
+> 2. If you install `-dkms`, add your desktop user to `acer-nitro-control` (`sudo usermod -aG acer-nitro-control $USER`) and log out and back in once. On Arch, enable the service with `sudo systemctl enable --now acer-nitro-fan-control.service` (or `acer-nitro-ec-reader.service` for `-ec-reader`).
 
 ### Manual provider install
 
@@ -260,10 +286,11 @@ The reader removal does not unload `ec_sys` (another program may use it); it sta
 
 ```sh
 python3 tools/build_plasmoid.py                          # build .plasmoid (stdlib only)
+python3 packaging/deb/build_deb.py                       # build .deb packages into dist/
 python3 -m unittest discover -s tests -v                 # tests
 python3 -m json.tool package/metadata.json >/dev/null    # validate metadata
 ```
 
-Layout: `package/` (widget), `system/` (Provider 1), `advanced/` (Provider 2: driver, service, client), `tools/`, `tests/`, `install.sh`, `update.sh`, `restart-plasma.sh`.
+Layout: `package/` (widget), `system/` (Provider 1), `advanced/` (Provider 2: driver, service, client), `packaging/` (`.deb`, `.rpm` spec, Arch `PKGBUILD`), `tools/`, `tests/`, `install.sh`, `update.sh`, `restart-plasma.sh`.
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes.

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.6.1] - 2027-01-01
+
+- Fixed collapsed panel sensor polling waiting 30 seconds between updates (`kIdleUpdateInterval`) and added a 6-second `sensorWatchdog`, immediate refresh when opening the popup, and scoped `fullView` graph repaint signals inside `fullRepresentation` so RPM recovers quickly after sleep/wake without stalling `isUpdating` or logging `ReferenceError: fullView is not defined`.
+- Added native packaging for Debian/Ubuntu (`.deb` via `packaging/deb/build_deb.py`), Fedora/RPM (`packaging/rpm/acer-nitro-fan-monitor.spec`), and Arch Linux (`packaging/arch/PKGBUILD` + `.install` hooks), plus automated multi-distro package builds and release asset uploads in `.github/workflows/release-packages.yml`.
+
 ## [2.6.0] - 2026-12-26
 
 - Added an opt-in experimental **Allow manual fan speed down to 0% (experimental)** setting (off by default, not guaranteed on EC firmware that clamps minimum RPM such as AN515-44, with an inline warning in Settings) backed by a thermal safety guard in `fan_control_service.py` that refuses speeds below 20% and automatically reverts fans to Factory mode if CPU or GPU reaches 70 °C (or if temperature sensors become unavailable).

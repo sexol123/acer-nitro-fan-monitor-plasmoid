@@ -9,3 +9,8 @@ modules.order
 .*.cmd
 AGENTS.md
 .agents/
+dist/
+packaging/arch/src/
+packaging/arch/pkg/
+packaging/arch/*.tar.*
+packaging/rpm/build/

@@ -1,0 +1,139 @@
+name: Build Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ["*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-plasmoid-and-deb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Verify release consistency
+        run: python3 tools/check_release.py
+
+      - name: Build .plasmoid and .deb packages
+        run: |
+          mkdir -p dist
+          VERSION=$(python3 -c 'import json; print(json.load(open("package/metadata.json"))["KPlugin"]["Version"])')
+          cp "acer-nitro-fan-monitor-${VERSION}.plasmoid" dist/
+          python3 packaging/deb/build_deb.py --out-dir dist
+          ls -lh dist/
+
+      - name: Inspect .deb packages
+        run: |
+          for pkg in dist/*.deb; do
+            echo "=== $pkg ==="
+            dpkg-deb -I "$pkg"
+            dpkg-deb -c "$pkg"
+          done
+
+      - name: Upload plasmoid and .deb artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: packages-plasmoid-deb
+          path: dist/*
+
+  build-rpm:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install RPM build tools
+        run: dnf install -y rpm-build tar gzip python3
+
+      - name: Build .rpm packages
+        run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("package/metadata.json"))["KPlugin"]["Version"])')
+          RPM_TOP=$(mktemp -d)
+          mkdir -p "$RPM_TOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS} dist
+          tar --exclude='.git' --exclude='dist' --exclude='*.plasmoid' \
+              --exclude='__pycache__' --exclude='*.pyc' --exclude='*.o' --exclude='*.ko' \
+              --transform="s,^\.,acer-nitro-fan-monitor-${VERSION}," \
+              -czf "$RPM_TOP/SOURCES/acer-nitro-fan-monitor-${VERSION}.tar.gz" .
+          cp packaging/rpm/acer-nitro-fan-monitor.spec "$RPM_TOP/SPECS/"
+          rpmbuild --define "_topdir $RPM_TOP" -ba "$RPM_TOP/SPECS/acer-nitro-fan-monitor.spec"
+          find "$RPM_TOP/RPMS" -name '*.rpm' -exec cp {} dist/ \;
+          ls -lh dist/
+
+      - name: Upload .rpm artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: packages-rpm
+          path: dist/*.rpm
+
+  build-arch:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install makepkg prerequisites
+        run: pacman -Syu --noconfirm --needed base-devel python git tar gzip
+
+      - name: Build Arch packages (.pkg.tar.zst)
+        run: |
+          VERSION=$(python3 -c 'import json; print(json.load(open("package/metadata.json"))["KPlugin"]["Version"])')
+          BUILD_DIR=$(mktemp -d)
+          cp packaging/arch/PKGBUILD packaging/arch/*.install "$BUILD_DIR/"
+          tar --exclude='.git' --exclude='dist' --exclude='*.plasmoid' \
+              --exclude='__pycache__' --exclude='*.pyc' --exclude='*.o' --exclude='*.ko' \
+              --transform="s,^\.,acer-nitro-fan-monitor-${VERSION}," \
+              -czf "$BUILD_DIR/acer-nitro-fan-monitor-${VERSION}.tar.gz" .
+          useradd -m builder || true
+          chown -R builder:builder "$BUILD_DIR"
+          su -s /bin/bash builder -c "cd '$BUILD_DIR' && makepkg --noconfirm"
+          mkdir -p dist
+          cp "$BUILD_DIR"/*.pkg.tar.* dist/
+          ls -lh dist/
+
+      - name: Upload Arch artifacts
+        uses: actions/upload-artifact@v6
+        with:
+          name: packages-arch
+          path: dist/*.pkg.tar.*
+
+  publish-release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [build-plasmoid-and-deb, build-rpm, build-arch]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download all package artifacts
+        uses: actions/download-artifact@v7
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attach packages to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

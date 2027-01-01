@@ -121,11 +121,37 @@ cd acer-nitro-fan-monitor-plasmoid
 ### Только виджет (без сервисов датчиков)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.0.plasmoid   # первая установка
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.0.plasmoid   # обновление
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.1.plasmoid   # первая установка
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.1.plasmoid   # обновление
 ```
 
 Виджет покажет то, что отдают hwmon / lm-sensors, а также выведет карточку настройки с кнопками в один клик **Install in Terminal**, **Copy Command** и **GitHub**, чтобы быстро доустановить нужный провайдер.
+
+### Пакеты (`.deb`, `.rpm`, Arch Linux)
+
+Готовые `.deb`, `.rpm`, `.pkg.tar.zst` и `.plasmoid` собираются автоматически в GitHub Actions (`.github/workflows/release-packages.yml`) и прикрепляются к тегированным [GitHub Releases](https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid/releases). Для каждого формата сборка разделена на три пакета (базовый виджет + один из двух взаимоисключающих провайдеров):
+
+- `acer-nitro-fan-monitor` — виджет KDE Plasma 6 в `/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/`
+- `acer-nitro-fan-monitor-ec-reader` *(конфликтует с `-dkms`)* — Провайдер 1: сервис только для чтения EC (`ec_sys` с `write_support=0`)
+- `acer-nitro-fan-monitor-dkms` *(конфликтует с `-ec-reader`)* — Провайдер 2: DKMS-драйвер AN515-44 + сервис управления вентиляторами
+
+```sh
+# Debian / Ubuntu / PikaOS (локальная сборка или скачанные файлы из Releases)
+python3 packaging/deb/build_deb.py
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.1_all.deb ./dist/acer-nitro-fan-monitor-ec-reader_2.6.1_all.deb
+# или с управлением вентиляторами для AN515-44 вместо ec-reader:
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.1_all.deb ./dist/acer-nitro-fan-monitor-dkms_2.6.1_all.deb
+
+# Fedora / RPM
+sudo dnf install ./acer-nitro-fan-monitor-2.6.1-*.noarch.rpm ./acer-nitro-fan-monitor-dkms-2.6.1-*.noarch.rpm
+
+# Arch Linux (из packaging/arch/PKGBUILD или скачанных .pkg.tar.zst)
+cd packaging/arch && makepkg -si
+```
+
+> **Важно при установке из пакетов:**
+> 1. Если раньше виджет ставился локально через `./install.sh` или `kpackagetool6`, удалите пользовательскую копию, иначе она перекроет системный пакет: `kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor`.
+> 2. При установке `-dkms` добавьте вашего пользователя в группу `acer-nitro-control` (`sudo usermod -aG acer-nitro-control $USER`) и перезайдите в сессию. На Arch также включите нужный сервис: `sudo systemctl enable --now acer-nitro-fan-control.service` (или `acer-nitro-ec-reader.service` для `-ec-reader`).
 
 ### Ручная установка провайдера
 
@@ -260,10 +286,11 @@ kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor
 
 ```sh
 python3 tools/build_plasmoid.py                          # сборка .plasmoid (только stdlib)
+python3 packaging/deb/build_deb.py                       # сборка .deb-пакетов в dist/
 python3 -m unittest discover -s tests -v                 # тесты
 python3 -m json.tool package/metadata.json >/dev/null    # проверка metadata
 ```
 
-Структура: `package/` (виджет), `system/` (Провайдер 1), `advanced/` (Провайдер 2: драйвер, сервис, клиент), `tools/`, `tests/`, `install.sh`, `update.sh`, `restart-plasma.sh`.
+Структура: `package/` (виджет), `system/` (Провайдер 1), `advanced/` (Провайдер 2: драйвер, сервис, клиент), `packaging/` (`.deb`, `.rpm` spec, Arch `PKGBUILD`), `tools/`, `tests/`, `install.sh`, `update.sh`, `restart-plasma.sh`.
 
 История изменений — в [CHANGELOG.md](CHANGELOG.md).
