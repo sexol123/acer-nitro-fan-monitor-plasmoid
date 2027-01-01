@@ -37,17 +37,26 @@ done
 if [ -r /sys/class/dmi/id/product_name ]; then
     model=$(cat /sys/class/dmi/id/product_name)
     case "$model" in
-        *AN515-44*) ;;
+        *AN515-44*|*AN515-46*|*AN515-54*|*AN515-55*|*AN515-56*|*AN515-57*|*AN515-58*|*AN517-55*) ;;
         *)
-            echo "Unsupported laptop model: $model" >&2
-            echo "This driver is restricted to Acer Nitro AN515-44; use --service if its EC reader is supported." >&2
-            exit 1
+            if [ "${FORCE:-0}" = 1 ]; then
+                echo "WARNING: FORCE=1 enabled for unlisted model '$model' (use at your own risk)." >&2
+            else
+                echo "Unsupported laptop model: $model" >&2
+                echo "Supported models: AN515-44, AN515-46, AN515-54, AN515-55, AN515-56, AN515-57, AN515-58, AN517-55." >&2
+                echo "Use --service for read-only EC RPM if compatible, or FORCE=1 at your own risk." >&2
+                exit 1
+            fi
             ;;
     esac
 else
-    echo "Cannot identify the laptop model from /sys/class/dmi/id/product_name." >&2
-    echo "Refusing to load the AN515-44-specific EC driver on an unknown model." >&2
-    exit 1
+    if [ "${FORCE:-0}" = 1 ]; then
+        echo "WARNING: FORCE=1 enabled with unknown DMI product_name (use at your own risk)." >&2
+    else
+        echo "Cannot identify the laptop model from /sys/class/dmi/id/product_name." >&2
+        echo "Refusing to load the Acer Nitro EC driver on an unknown model (set FORCE=1 to override)." >&2
+        exit 1
+    fi
 fi
 
 if [ ! -e "$kernel_build/Makefile" ]; then
@@ -118,12 +127,16 @@ fi
 install -D -o root -g root -m 0644 /dev/null \
     /etc/modules-load.d/acer-nitro-ec-control.conf
 printf '%s\n' acer-nitro-ec-control > /etc/modules-load.d/acer-nitro-ec-control.conf
-if ! modprobe acer-nitro-ec-control; then
+modprobe_opts=
+if [ "${FORCE:-0}" = 1 ]; then
+    modprobe_opts="force=1"
+fi
+if ! modprobe acer-nitro-ec-control $modprobe_opts; then
     echo "The module could not load. Check kernel logs with: sudo dmesg | tail -n 80" >&2
     if command -v mokutil >/dev/null 2>&1 && mokutil --sb-state 2>/dev/null | grep -qi enabled; then
         echo "Secure Boot is enabled and may reject an unsigned module; sign/enroll the module or use --service." >&2
     else
-        echo "If this is not a Secure Boot rejection, check the AN515-44 DMI model and kernel compatibility." >&2
+        echo "If this is not a Secure Boot rejection, check the Acer Nitro DMI model (or FORCE=1) and kernel compatibility." >&2
     fi
     exit 1
 fi
@@ -149,7 +162,7 @@ done
 
 if [ "$found" != true ]; then
     echo "Driver loaded, but acer_nitro_ec hwmon was not found." >&2
-    echo "Check dmesg and Secure Boot status; the driver supports AN515-44 only." >&2
+    echo "Check dmesg and Secure Boot status; pass FORCE=1 if testing an unlisted Acer Nitro model." >&2
     exit 1
 fi
 

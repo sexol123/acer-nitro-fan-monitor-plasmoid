@@ -3,9 +3,9 @@
 %global dkms_ver 1.0.0
 
 Name:           acer-nitro-fan-monitor
-Version:        2.6.2
+Version:        2.6.3
 Release:        1%{?dist}
-Summary:        All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro AN515-44
+Summary:        All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro laptops
 License:        GPL-2.0-only AND GPL-3.0-or-later
 URL:            https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid
 Source0:        %{name}-%{version}.tar.gz
@@ -21,7 +21,7 @@ Conflicts:      %{name}-dkms
 
 %description
 All-in-one package containing the KDE Plasma 6 fan monitor widget, the
-AN515-44-restricted acer-nitro-ec-control DKMS hwmon kernel module, and the
+Acer Nitro AN515/AN517 acer-nitro-ec-control DKMS hwmon kernel module, and the
 bounded root fan control service (Factory, Smart Autofan, Turbo, Manual).
 For read-only ec_sys setup or custom installs, use install.sh from the git repo.
 
@@ -40,7 +40,7 @@ cp -a package/. %{buildroot}%{_datadir}/plasma/plasmoids/%{plasmoid_id}/
 find %{buildroot}%{_datadir}/plasma/plasmoids/%{plasmoid_id} \
     \( -name '__pycache__' -o -name '*.pyc' -o -name '*.pyo' \) -exec rm -rf {} +
 
-# AN515-44 DKMS hwmon driver + fan control service
+# Acer Nitro AN515/AN517 DKMS hwmon driver + fan control service
 install -d -m 0755 %{buildroot}/usr/src/%{dkms_name}-%{dkms_ver}
 install -m 0644 advanced/driver/acer-nitro-ec-control.c \
     %{buildroot}/usr/src/%{dkms_name}-%{dkms_ver}/acer-nitro-ec-control.c
@@ -117,5 +117,8 @@ fi
 %config(noreplace) %{_sysconfdir}/modules-load.d/acer-nitro-ec-control.conf
 
 %changelog
+* Fri Jan 01 2027 sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid> - 2.6.3-1
+- Expand DKMS driver to support AN515-44/46/54/55/56/57/58 and AN517-55 plus force=1 override.
+
 * Fri Jan 01 2027 sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid> - 2.6.2-1
 - Combine widget, DKMS driver, and fan control service into a single package.

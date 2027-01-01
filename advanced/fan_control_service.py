@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded local control API for the AN515-44 hwmon driver."""
+"""Bounded local control API for the Acer Nitro hwmon driver."""
 
 import grp
 import json
@@ -48,7 +48,7 @@ def find_hwmon(root="/sys/class/hwmon"):
         if len(control) == 1:
             matches = control
     if len(matches) != 1:
-        raise RuntimeError("AN515-44 control hwmon is missing or ambiguous")
+        raise RuntimeError("Acer Nitro control hwmon is missing or ambiguous")
     return matches[0]
 
 

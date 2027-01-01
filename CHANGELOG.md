@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.6.3] - 2027-01-01
+
+- Expanded the bundled `acer-nitro-ec-control` DKMS kernel driver and installer (`advanced/install-hwmon-control-driver.sh`) from AN515-44-only to all upstream Acer Nitro AN515/AN517 models (`AN515-44`, `AN515-46`, `AN515-54`, `AN515-55`, `AN515-56`, `AN515-57`, `AN515-58`, `AN517-55`) with per-model temperature register selection, DMI modalias entries, and an opt-in `force=1` (`FORCE=1`) override for unlisted models.
+
 ## [2.6.2] - 2027-01-01
 
 - Consolidated `.deb`, `.rpm`, and Arch Linux packaging into a single all-in-one `acer-nitro-fan-monitor` package per distro (Plasma 6 widget + AN515-44 DKMS driver + fan control service out of the box), dropping the separate `-ec-reader` / split subpackages; read-only `ec_sys` and custom setups continue to use `./install.sh` and README instructions.

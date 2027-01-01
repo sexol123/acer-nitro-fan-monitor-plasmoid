@@ -1,9 +1,9 @@
 # Maintainer: sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid>
 
 pkgname=acer-nitro-fan-monitor
-pkgver=2.6.2
+pkgver=2.6.3
 pkgrel=1
-pkgdesc='All-in-one KDE Plasma 6 fan monitor, DKMS driver, and fan control service for Acer Nitro AN515-44'
+pkgdesc='All-in-one KDE Plasma 6 fan monitor, DKMS driver, and fan control service for Acer Nitro AN515/AN517 laptops'
 arch=('any')
 url='https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid'
 license=('GPL-2.0-only' 'GPL-3.0-or-later')
@@ -39,7 +39,7 @@ package() {
     find "$pkgdir/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor" \
         \( -name '__pycache__' -o -name '*.pyc' -o -name '*.pyo' \) -exec rm -rf {} +
 
-    # AN515-44 DKMS hwmon driver + fan control service
+    # Acer Nitro AN515/AN517 DKMS hwmon driver + fan control service
     install -d -m 0755 "$pkgdir/usr/src/acer-nitro-ec-control-1.0.0"
     install -m 0644 "$src/advanced/driver/acer-nitro-ec-control.c" \
         "$pkgdir/usr/src/acer-nitro-ec-control-1.0.0/acer-nitro-ec-control.c"

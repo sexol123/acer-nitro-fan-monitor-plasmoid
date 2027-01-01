@@ -1,5 +1,5 @@
 #!/sbin/openrc-run
-description="Bounded Acer Nitro AN515-44 fan control service"
+description="Bounded Acer Nitro AN515/AN517 fan control service"
 command="/usr/bin/python3"
 command_args="-u /usr/libexec/acer-nitro-fan-monitor/fan_control_service.py"
 command_background=true

@@ -123,7 +123,7 @@ def main():
         for doc in ("README.md", "README.ru.md", "CHANGELOG.md", "LICENSE"):
             install_file(ROOT / doc, doc_dir / doc, 0o644)
 
-        # AN515-44 DKMS hwmon driver + fan control service
+        # Acer Nitro AN515/AN517 DKMS hwmon driver + fan control service
         src_dst = stage / "usr/src/acer-nitro-ec-control-1.0.0"
         for filename in ("acer-nitro-ec-control.c", "Makefile", "dkms.conf"):
             install_file(ROOT / "advanced/driver" / filename, src_dst / filename, 0o644)
@@ -158,9 +158,9 @@ def main():
                 "Recommends: linux-headers-amd64 | linux-headers-generic | linux-headers, build-essential | clang, lm-sensors",
                 "Conflicts: acer-nitro-fan-monitor-ec-reader, acer-nitro-fan-monitor-dkms",
                 "Replaces: acer-nitro-fan-monitor-ec-reader, acer-nitro-fan-monitor-dkms",
-                "Description: All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro AN515-44",
-                " Installs the KDE Plasma 6 widget, the AN515-44 DKMS hwmon driver, and",
-                " the bounded fan control service (Factory / Smart Autofan / Turbo / Manual).",
+                "Description: All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro laptops",
+                " Installs the KDE Plasma 6 widget, the Acer Nitro AN515/AN517 DKMS hwmon driver,",
+                " and the bounded fan control service (Factory / Smart Autofan / Turbo / Manual).",
                 " For read-only ec_sys setup or custom installs, use install.sh from git.",
             ],
             conffiles=["/etc/modules-load.d/acer-nitro-ec-control.conf"],

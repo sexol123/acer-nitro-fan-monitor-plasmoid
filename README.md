@@ -12,7 +12,7 @@ All values are measured from real sensors, never simulated.
 - Warning / critical RPM thresholds that recolor icons, text and graph points
 - Fan rotation animation (enabled by default), configurable icon and text colors per fan
 
-> **Status:** developed and verified on **Acer Nitro AN515-44** only. See [Supported models](#supported-models).
+> **Status:** verified live by the author on **Acer Nitro AN515-44**; the bundled DKMS driver also includes EC register maps for **AN515-46, AN515-54, AN515-55, AN515-56, AN515-57, AN515-58, AN517-55** (from upstream `acer-nitro-ec`) plus an opt-in `force=1` override for other Nitro models. See [Supported models](#supported-models).
 
 ## Preview
 
@@ -27,11 +27,11 @@ All values are measured from real sensors, never simulated.
 | Project | What it provided |
 | --- | --- |
 | [limankotovic-byte/fan-monitor-plasmoid](https://github.com/limankotovic-byte/fan-monitor-plasmoid) | The original widget this fork started from (UI, animation, themes) |
-| [OrnelasD-Rogers/acer-nitro-ec](https://github.com/OrnelasD-Rogers/acer-nitro-ec) | hwmon kernel driver for Acer Nitro AN515/AN517 EC fan control and temperatures; the shipped driver here is an AN515-44-only subset of it |
+| [OrnelasD-Rogers/acer-nitro-ec](https://github.com/OrnelasD-Rogers/acer-nitro-ec) | hwmon kernel driver and EC register maps for Acer Nitro AN515/AN517 fan control and temperatures (`AN515-44`, `AN515-46`/`54`/`55`/`56`/`57`/`58`, `AN517-55`) |
 | [Totsamuychel/acer-nitro-control](https://github.com/Totsamuychel/acer-nitro-control) | Documented the EC register map, the modes (Factory / Turbo / Manual) and the Smart Autofan thresholds |
 | Linux `ec_sys`, `hwmon`, `lm-sensors` | Read-only data sources |
 
-This repository ships its own small root service, installer scripts and the AN515-44 driver adaptation. It does **not** include the RAM / process / GPU-load / launcher features of the projects above.
+This repository ships its own small root service, installer scripts, and a multi-model AN515/AN517 hwmon driver adaptation. It does **not** include the RAM / process / GPU-load / launcher features of the projects above.
 
 License: GPL-3.0-or-later (see [LICENSE](LICENSE)); the kernel driver is GPL-2.0.
 
@@ -42,10 +42,10 @@ License: GPL-3.0-or-later (see [LICENSE](LICENSE)); the kernel driver is GPL-2.0
 | Model | Status |
 | --- | --- |
 | **Acer Nitro AN515-44** | ✅ Verified by the author: RPM, temperatures, all modes, manual control |
-| AN515-46, AN515-54, AN515-55, AN515-56, AN515-57, AN515-58, AN517-55 | ⚠️ **Not verified.** The upstream driver [acer-nitro-ec](https://github.com/OrnelasD-Rogers/acer-nitro-ec) lists them as supported, so the full upstream driver *may* work with this widget. See [Trying other models](#trying-other-models-at-your-own-risk) |
-| Other Acer laptops / other brands | ⚠️ Only the generic hwmon/lm-sensors fallback: any fan or temperature that Linux already exposes will be shown, but there are **no** controls |
+| **AN515-46, AN515-54, AN515-55, AN515-56, AN515-57, AN515-58, AN517-55** | 🟡 **Built into the DKMS driver** using the upstream [acer-nitro-ec](https://github.com/OrnelasD-Rogers/acer-nitro-ec) register layout (not live-tested by the author — see [Trying other models](#trying-other-models-at-your-own-risk)) |
+| Other Acer Nitro / other laptops | ⚠️ Read-only generic hwmon/lm-sensors fallback (no controls by default), or opt-in `force=1` / `FORCE=1` with the DKMS driver at your own risk |
 
-Why only one model is verified: fan and temperature values live in the laptop's Embedded Controller (EC), and the register layout differs between models. Reading or writing the wrong registers can show wrong numbers or misbehave, so the bundled driver and the read-only reader are intentionally locked to AN515-44.
+Why a model table is still used: fan and temperature values live in the laptop's Embedded Controller (EC), and writing the wrong registers on unrelated laptops can cause unexpected behavior. The bundled DKMS driver selects the right temperature registers for `AN515-44` vs `AN515-46`/`54`/`55`/`56`/`57`/`58`/`AN517-55` by DMI, and rejects unlisted laptops unless `force=1` is passed explicitly.
 
 Check your model: `cat /sys/class/dmi/id/product_name`
 
@@ -121,25 +121,25 @@ To pull the latest release from GitHub and automatically refresh your installed 
 ### Widget only (no sensors service)
 
 ```sh
-kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.2.plasmoid   # first install
-kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.2.plasmoid   # upgrade
+kpackagetool6 -t Plasma/Applet -i acer-nitro-fan-monitor-2.6.3.plasmoid   # first install
+kpackagetool6 -t Plasma/Applet -u acer-nitro-fan-monitor-2.6.3.plasmoid   # upgrade
 ```
 
 The widget then shows whatever hwmon / lm-sensors provide, and displays a setup card with one-click **Install in Terminal**, **Copy Command**, and **GitHub** buttons so you can install a provider without hunting for commands.
 
 ### Packages (`.deb`, `.rpm`, Arch Linux — all-in-one DKMS)
 
-Prebuilt all-in-one `.deb`, `.rpm`, `.pkg.tar.zst`, and `.plasmoid` artifacts are built automatically by GitHub Actions (`.github/workflows/release-packages.yml`) and attached to tagged [GitHub Releases](https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid/releases). Each distro package (`acer-nitro-fan-monitor`) bundles the Plasma 6 widget, the AN515-44 DKMS `acer-nitro-ec-control` driver, and the bounded fan control service with full functionality out of the box.
+Prebuilt all-in-one `.deb`, `.rpm`, `.pkg.tar.zst`, and `.plasmoid` artifacts are built automatically by GitHub Actions (`.github/workflows/release-packages.yml`) and attached to tagged [GitHub Releases](https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid/releases). Each distro package (`acer-nitro-fan-monitor`) bundles the Plasma 6 widget, the Acer Nitro AN515/AN517 DKMS `acer-nitro-ec-control` driver, and the bounded fan control service with full functionality out of the box.
 
 For read-only `ec-reader` mode, widget-only setups, or non-systemd init systems, use `./install.sh` or the manual commands above.
 
 ```sh
 # Debian / Ubuntu / PikaOS (local build or downloaded from Releases)
 python3 packaging/deb/build_deb.py
-sudo apt install ./dist/acer-nitro-fan-monitor_2.6.2_all.deb
+sudo apt install ./dist/acer-nitro-fan-monitor_2.6.3_all.deb
 
 # Fedora / RPM
-sudo dnf install ./acer-nitro-fan-monitor-2.6.2-*.noarch.rpm
+sudo dnf install ./acer-nitro-fan-monitor-2.6.3-*.noarch.rpm
 
 # Arch Linux (from packaging/arch/PKGBUILD or downloaded .pkg.tar.zst)
 cd packaging/arch && makepkg -si
@@ -216,20 +216,21 @@ sudo python3 advanced/fan_control_service.py
 - **Provider 1** opens the EC read-only, refuses to start unless `ec_sys` has `write_support=N`, and publishes only two RPM numbers in `/run/acer-nitro-fan-monitor/rpm.json`.
 - **Provider 2** uses a root service on a Unix socket (`/run/acer-nitro-fan-monitor/control.sock`, group `acer-nitro-control`, mode 0660). It accepts only the modes `factory | smart | turbo | manual` and speeds 20–100 % by default (or 0–100 % when opt-in low speed is explicitly enabled, guarded by an automatic revert to Factory mode at ≥ 70 °C or on unreadable temperatures). Arbitrary registers or values cannot be sent. The service returns fans to Factory mode when it stops.
 - No sudoers rules are created; Plasma is never run as root.
-- The kernel module refuses to load on anything but AN515-44 (DMI check). Do not bypass this.
+- The kernel module refuses to load on unlisted laptops unless `force=1` (`FORCE=1`) is explicitly passed.
 
 ---
 
 ## Trying other models (at your own risk)
 
-The bundled driver is hard-locked to AN515-44. If you own another model from the upstream list (AN515-46/54/55/56/57/58, AN517-55) and accept the risk, you can try the **upstream** driver, which is unverified with this widget:
+The bundled DKMS driver already supports `AN515-44`, `AN515-46`, `AN515-54`, `AN515-55`, `AN515-56`, `AN515-57`, `AN515-58`, and `AN517-55` out of the box. If you own another Acer Nitro model not on that list and accept the risk:
 
 1. Check your model: `cat /sys/class/dmi/id/product_name`.
-2. Build/install [OrnelasD-Rogers/acer-nitro-ec](https://github.com/OrnelasD-Rogers/acer-nitro-ec) following its README (it also exposes `hwmon` chip `acer_nitro_ec` with `fan1/2_input`, `pwm1/2`, `pwm*_enable`, `temp1-3_input`).
-3. Install the widget only (`kpackagetool6 …`) and the control service files from `advanced/` by hand; the service locates the hwmon chip by name and does not care which module provides it.
-4. Watch the RPM against what you hear, and stop immediately if values look wrong.
+2. Override the DMI check when installing/loading the bundled driver:
+   - Installer: `FORCE=1 ./install.sh --advanced-driver`
+   - System package: `sudo modprobe acer-nitro-ec-control force=1` (and `options acer-nitro-ec-control force=1` in `/etc/modprobe.d/acer-nitro-ec-control.conf` to persist across reboots).
+3. Watch the RPM against what you hear, and stop immediately if readings or temperatures look wrong.
 
-Notes: **Provider 1** (the debugfs reader) uses AN515-44 register offsets — do not use it on other models. **Provider 2's** bundled DKMS installer will refuse to run on them. Please report your results via an issue so the table above can be updated.
+Notes: **Provider 1** (`system/` debugfs reader) reads `0x13–0x16` fan registers (shared across the listed AN515/AN517 models, tested on AN515-44 only). Please report results from other models via an issue so the compatibility table can be updated.
 
 ---
 

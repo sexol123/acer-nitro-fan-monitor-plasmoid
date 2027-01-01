@@ -355,7 +355,7 @@ class PackageSanityTests(unittest.TestCase):
 
     def test_metadata_version(self):
         version = META["KPlugin"]["Version"]
-        self.assertEqual(version, "2.6.2")
+        self.assertEqual(version, "2.6.3")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
         self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
@@ -387,7 +387,7 @@ class PackageSanityTests(unittest.TestCase):
 
 
 class AcerEcBackendTests(unittest.TestCase):
-    def test_advanced_hwmon_driver_is_anchored_to_an515_44_register_map(self):
+    def test_advanced_hwmon_driver_supports_nitro_models_and_register_maps(self):
         driver = (ROOT / "advanced/driver/acer-nitro-ec-control.c").read_text(encoding="utf-8")
         self.assertIn('low_reg = channel == 0 ? 0x13 : 0x15', driver)
         self.assertIn('high_reg = channel == 0 ? 0x14 : 0x16', driver)
@@ -395,10 +395,24 @@ class AcerEcBackendTests(unittest.TestCase):
         self.assertIn('cpu_speed_reg = 0x37', driver)
         self.assertIn('gpu_mode_reg = 0x21', driver)
         self.assertIn('gpu_speed_reg = 0x3a', driver)
-        self.assertIn('strstr(model, "AN515-44")', driver)
+        self.assertIn('.gpu_temp = 0xb4', driver)
+        self.assertIn('.gpu_temp = 0xb6', driver)
+        self.assertIn('.sys_temp = 0xb3', driver)
+        for model in ("AN515-44", "AN515-46", "AN515-54", "AN515-55",
+                      "AN515-56", "AN515-57", "AN515-58", "AN517-55"):
+            self.assertIn(f'strstr(model, "{model}")', driver)
+        self.assertIn("module_param(force, bool, 0444)", driver)
+        self.assertIn('MODULE_ALIAS("dmi:*:svnAcer:pnNitroAN515*:")', driver)
+        self.assertIn('MODULE_ALIAS("dmi:*:svnAcer:pnNitroAN517*:")', driver)
         self.assertIn('HWMON_CHANNEL_INFO(fan, HWMON_F_INPUT, HWMON_F_INPUT)', driver)
         self.assertIn('HWMON_CHANNEL_INFO(pwm', driver)
         self.assertIn('return ec_write(reg, raw)', driver)
+
+        adv_installer = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        for model in ("AN515-44", "AN515-46", "AN515-54", "AN515-55",
+                      "AN515-56", "AN515-57", "AN515-58", "AN517-55"):
+            self.assertIn(model, adv_installer)
+        self.assertIn('FORCE:-0', adv_installer)
 
     def test_provider_installer_has_explicit_service_and_driver_choices(self):
         installer = (ROOT / "install.sh").read_text(encoding="utf-8")
