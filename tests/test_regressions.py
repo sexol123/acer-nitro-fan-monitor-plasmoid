@@ -355,7 +355,7 @@ class PackageSanityTests(unittest.TestCase):
 
     def test_metadata_version(self):
         version = META["KPlugin"]["Version"]
-        self.assertEqual(version, "2.6.1")
+        self.assertEqual(version, "2.6.2")
         self.assertEqual(META["KPlugin"]["Id"], "com.sexol123.acernitrofanmonitor")
         self.assertIn(f'text: "{version}"', (ROOT / "package/contents/ui/ConfigGeneral.qml").read_text(encoding="utf-8"))
         self.assertIn(f"acer-nitro-fan-monitor-{version}.plasmoid", (ROOT / "install.sh").read_text(encoding="utf-8"))
@@ -368,11 +368,12 @@ class PackageSanityTests(unittest.TestCase):
     def test_distro_packaging_and_release_workflow_present(self):
         self.assertTrue((ROOT / "packaging/deb/build_deb.py").is_file())
         spec = (ROOT / "packaging/rpm/acer-nitro-fan-monitor.spec").read_text(encoding="utf-8")
-        self.assertIn("%package ec-reader", spec)
-        self.assertIn("%package dkms", spec)
+        self.assertNotIn("%package ec-reader", spec)
+        self.assertNotIn("%package dkms", spec)
+        self.assertIn("Requires:       dkms", spec)
         pkgbuild = (ROOT / "packaging/arch/PKGBUILD").read_text(encoding="utf-8")
-        self.assertIn("'acer-nitro-fan-monitor-ec-reader'", pkgbuild)
-        self.assertIn("'acer-nitro-fan-monitor-dkms'", pkgbuild)
+        self.assertIn("pkgname=acer-nitro-fan-monitor", pkgbuild)
+        self.assertIn("depends=('python' 'dkms')", pkgbuild)
         workflow = (ROOT / ".github/workflows/release-packages.yml").read_text(encoding="utf-8")
         for job in ("build-plasmoid-and-deb:", "build-rpm:", "build-arch:", "publish-release:"):
             self.assertIn(job, workflow)
@@ -900,53 +901,45 @@ class PackagingTests(unittest.TestCase):
                 capture_output=True,
                 text=True,
             )
-            base_deb = Path(tmp) / f"acer-nitro-fan-monitor_{version}_all.deb"
-            reader_deb = Path(tmp) / f"acer-nitro-fan-monitor-ec-reader_{version}_all.deb"
-            dkms_deb = Path(tmp) / f"acer-nitro-fan-monitor-dkms_{version}_all.deb"
-            for deb in (base_deb, reader_deb, dkms_deb):
-                self.assertTrue(deb.is_file(), f"Missing built deb: {deb}")
+            debs = list(Path(tmp).glob("*.deb"))
+            deb_path = Path(tmp) / f"acer-nitro-fan-monitor_{version}_all.deb"
+            self.assertEqual(debs, [deb_path])
 
-            base_contents = subprocess.check_output(["dpkg-deb", "-c", str(base_deb)], text=True)
-            self.assertIn("usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/metadata.json", base_contents)
-            self.assertIn("contents/ui/main.qml", base_contents)
-            self.assertNotIn("__pycache__", base_contents)
-            self.assertNotIn(".pyc", base_contents)
+            deb_info = subprocess.check_output(["dpkg-deb", "-I", str(deb_path)], text=True)
+            self.assertIn("Depends: python3, dkms", deb_info)
+            self.assertIn("Conflicts: acer-nitro-fan-monitor-ec-reader, acer-nitro-fan-monitor-dkms", deb_info)
 
-            reader_info = subprocess.check_output(["dpkg-deb", "-I", str(reader_deb)], text=True)
-            self.assertIn(f"Depends: acer-nitro-fan-monitor (= {version})", reader_info)
-            self.assertIn("Conflicts: acer-nitro-fan-monitor-dkms", reader_info)
-            reader_contents = subprocess.check_output(["dpkg-deb", "-c", str(reader_deb)], text=True)
-            self.assertIn("/usr/libexec/acer-nitro-fan-monitor/ec-publisher.py", reader_contents.replace("./", "/"))
-            self.assertIn("usr/lib/systemd/system/acer-nitro-ec-reader.service", reader_contents)
-
-            dkms_info = subprocess.check_output(["dpkg-deb", "-I", str(dkms_deb)], text=True)
-            self.assertIn(f"Depends: acer-nitro-fan-monitor (= {version}), dkms", dkms_info)
-            self.assertIn("Conflicts: acer-nitro-fan-monitor-ec-reader", dkms_info)
-            dkms_contents = subprocess.check_output(["dpkg-deb", "-c", str(dkms_deb)], text=True)
-            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/acer-nitro-ec-control.c", dkms_contents)
-            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/dkms.conf", dkms_contents)
-            self.assertIn("usr/libexec/acer-nitro-fan-monitor/fan_control_service.py", dkms_contents)
+            deb_contents = subprocess.check_output(["dpkg-deb", "-c", str(deb_path)], text=True)
+            self.assertIn("usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/metadata.json", deb_contents)
+            self.assertIn("contents/ui/main.qml", deb_contents)
+            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/acer-nitro-ec-control.c", deb_contents)
+            self.assertIn("usr/src/acer-nitro-ec-control-1.0.0/dkms.conf", deb_contents)
+            self.assertIn("usr/libexec/acer-nitro-fan-monitor/fan_control_service.py", deb_contents)
+            self.assertIn("usr/lib/systemd/system/acer-nitro-fan-control.service", deb_contents)
+            self.assertNotIn("ec-publisher.py", deb_contents)
             for forbidden in (".ko", ".o ", ".mod", "Module.symvers", "__pycache__", ".pyc"):
-                self.assertNotIn(forbidden, dkms_contents)
+                self.assertNotIn(forbidden, deb_contents)
 
     def test_rpm_arch_and_github_workflow_integrity(self):
         spec = (ROOT / "packaging/rpm/acer-nitro-fan-monitor.spec").read_text(encoding="utf-8")
         self.assertIn("BuildArch:      noarch", spec)
-        self.assertIn("Conflicts:      %{name}-dkms", spec)
-        self.assertIn("Conflicts:      %{name}-ec-reader", spec)
+        self.assertIn("Obsoletes:      %{name}-ec-reader", spec)
+        self.assertIn("Obsoletes:      %{name}-dkms", spec)
         self.assertIn("%config(noreplace)", spec)
         self.assertIn("groupadd --system acer-nitro-control", spec)
         self.assertIn("/usr/libexec/acer-nitro-fan-monitor/fan_control_service.py", spec)
+        self.assertNotIn("ec-publisher.py", spec)
 
         pkgbuild = (ROOT / "packaging/arch/PKGBUILD").read_text(encoding="utf-8")
         self.assertIn("acer-nitro-fan-monitor-plasmoid-$pkgver", pkgbuild)
-        self.assertIn("conflicts=('acer-nitro-fan-monitor-dkms')", pkgbuild)
-        self.assertIn("conflicts=('acer-nitro-fan-monitor-ec-reader')", pkgbuild)
+        self.assertIn("conflicts=('acer-nitro-fan-monitor-ec-reader' 'acer-nitro-fan-monitor-dkms')", pkgbuild)
+        self.assertNotIn("ec-publisher.py", pkgbuild)
         res = subprocess.run(["bash", "-n", str(ROOT / "packaging/arch/PKGBUILD")], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, res.stderr)
-        for hook in sorted((ROOT / "packaging/arch").glob("*.install")):
-            res = subprocess.run(["sh", "-n", str(hook)], capture_output=True, text=True)
-            self.assertEqual(res.returncode, 0, res.stderr)
+        hooks = sorted((ROOT / "packaging/arch").glob("*.install"))
+        self.assertEqual([h.name for h in hooks], ["acer-nitro-fan-monitor.install"])
+        res = subprocess.run(["sh", "-n", str(hooks[0])], capture_output=True, text=True)
+        self.assertEqual(res.returncode, 0, res.stderr)
 
         wf = (ROOT / ".github/workflows/release-packages.yml").read_text(encoding="utf-8")
         self.assertIn("--exclude='*.ko'", wf)

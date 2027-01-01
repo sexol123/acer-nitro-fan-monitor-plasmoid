@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build .deb packages for Acer Nitro Fan Monitor (plasmoid, ec-reader, dkms)."""
+"""Build a single all-in-one .deb package (widget + DKMS driver + fan control service)."""
 
 import argparse
 import json
@@ -104,8 +104,8 @@ def build_deb(stage: Path, out_dir: Path, name: str, version: str, control_field
 
 def main():
     os.umask(0o022)
-    parser = argparse.ArgumentParser(description="Build Acer Nitro Fan Monitor .deb packages.")
-    parser.add_argument("--out-dir", default=str(ROOT / "dist"), help="Output directory for .deb files")
+    parser = argparse.ArgumentParser(description="Build Acer Nitro Fan Monitor all-in-one .deb package.")
+    parser.add_argument("--out-dir", default=str(ROOT / "dist"), help="Output directory for .deb file")
     args = parser.parse_args()
 
     meta = json.loads((ROOT / "package/metadata.json").read_text(encoding="utf-8"))
@@ -113,165 +113,69 @@ def main():
     out_dir = Path(args.out_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    built = []
     with tempfile.TemporaryDirectory(prefix="acer-nitro-deb-") as tmp:
-        tmp_root = Path(tmp)
+        stage = Path(tmp) / "acer-nitro-fan-monitor"
 
-        # 1. Base Plasma 6 widget package
-        base_stage = tmp_root / "base"
-        plasmoid_dst = base_stage / "usr/share/plasma/plasmoids" / PKG_ID
+        # Plasma 6 widget + docs
+        plasmoid_dst = stage / "usr/share/plasma/plasmoids" / PKG_ID
         copy_clean_tree(ROOT / "package", plasmoid_dst)
-        doc_dir = base_stage / "usr/share/doc/acer-nitro-fan-monitor"
+        doc_dir = stage / "usr/share/doc/acer-nitro-fan-monitor"
         for doc in ("README.md", "README.ru.md", "CHANGELOG.md", "LICENSE"):
             install_file(ROOT / doc, doc_dir / doc, 0o644)
 
-        built.append(build_deb(
-            base_stage,
-            out_dir,
-            "acer-nitro-fan-monitor",
-            version,
-            [
-                "Depends: python3",
-                "Recommends: lm-sensors, acer-nitro-fan-monitor-ec-reader | acer-nitro-fan-monitor-dkms",
-                "Description: KDE Plasma 6 fan speed and temperature monitor for Acer Nitro",
-                " Displays CPU/GPU fan RPM, temperatures, and live history graphs.",
-                " Install acer-nitro-fan-monitor-ec-reader (read-only EC RPM) or",
-                " acer-nitro-fan-monitor-dkms (AN515-44 modes and manual fan control).",
-            ],
-            scripts={
-                "postinst": f"""#!/bin/sh
-set -e
-if [ "$1" = configure ]; then
-    echo "Acer Nitro Fan Monitor Plasmoid installed to /usr/share/plasma/plasmoids/{PKG_ID}."
-    echo "If you previously installed a user-local copy via install.sh or kpackagetool6, remove it first:"
-    echo "  kpackagetool6 -t Plasma/Applet -r {PKG_ID}"
-fi
-""",
-            },
-        ))
-
-        # 2. Read-only EC reader provider
-        reader_stage = tmp_root / "ec-reader"
-        install_file(
-            ROOT / "system/acer_nitro_ec_publisher.py",
-            reader_stage / "usr/libexec/acer-nitro-fan-monitor/ec-publisher.py",
-            0o755,
-        )
-        install_file(
-            ROOT / "system/acer-nitro-ec-reader.service",
-            reader_stage / "usr/lib/systemd/system/acer-nitro-ec-reader.service",
-            0o644,
-        )
-        install_file(
-            ROOT / "system/acer-nitro-ec-reader.modprobe",
-            reader_stage / "etc/modprobe.d/acer-nitro-ec-reader.conf",
-            0o644,
-        )
-        install_file(
-            ROOT / "system/acer-nitro-ec-reader.modules",
-            reader_stage / "etc/modules-load.d/acer-nitro-ec-reader.conf",
-            0o644,
-        )
-
-        built.append(build_deb(
-            reader_stage,
-            out_dir,
-            "acer-nitro-fan-monitor-ec-reader",
-            version,
-            [
-                f"Depends: acer-nitro-fan-monitor (= {version}), python3, kmod",
-                "Conflicts: acer-nitro-fan-monitor-dkms",
-                "Replaces: acer-nitro-fan-monitor-dkms",
-                "Description: Read-only Acer EC RPM publisher service for Acer Nitro Fan Monitor",
-                " Publishes read-only CPU/GPU fan RPM from ec_sys (write_support=0) for",
-                " Acer Nitro AN515-44 without building a kernel module.",
-            ],
-            conffiles=[
-                "/etc/modprobe.d/acer-nitro-ec-reader.conf",
-                "/etc/modules-load.d/acer-nitro-ec-reader.conf",
-            ],
-            scripts={
-                "postinst": """#!/bin/sh
-set -e
-if [ "$1" = configure ]; then
-    modprobe ec_sys write_support=0 >/dev/null 2>&1 || true
-    if [ -d /run/systemd/system ]; then
-        systemctl daemon-reload >/dev/null 2>&1 || true
-        systemctl enable acer-nitro-ec-reader.service >/dev/null 2>&1 || true
-        systemctl restart acer-nitro-ec-reader.service >/dev/null 2>&1 || \
-            systemctl start acer-nitro-ec-reader.service >/dev/null 2>&1 || true
-    fi
-fi
-""",
-                "prerm": """#!/bin/sh
-set -e
-if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
-    if [ -d /run/systemd/system ]; then
-        systemctl stop acer-nitro-ec-reader.service >/dev/null 2>&1 || true
-        systemctl disable acer-nitro-ec-reader.service >/dev/null 2>&1 || true
-    fi
-fi
-""",
-                "postrm": """#!/bin/sh
-set -e
-if [ "$1" = remove ] || [ "$1" = purge ]; then
-    rmdir /run/acer-nitro-fan-monitor 2>/dev/null || true
-    if [ -d /run/systemd/system ]; then
-        systemctl daemon-reload >/dev/null 2>&1 || true
-    fi
-fi
-""",
-            },
-        ))
-
-        # 3. Advanced DKMS hwmon driver + fan control service
-        dkms_stage = tmp_root / "dkms"
-        src_dst = dkms_stage / "usr/src/acer-nitro-ec-control-1.0.0"
+        # AN515-44 DKMS hwmon driver + fan control service
+        src_dst = stage / "usr/src/acer-nitro-ec-control-1.0.0"
         for filename in ("acer-nitro-ec-control.c", "Makefile", "dkms.conf"):
             install_file(ROOT / "advanced/driver" / filename, src_dst / filename, 0o644)
         install_file(
             ROOT / "advanced/fan_control_service.py",
-            dkms_stage / "usr/libexec/acer-nitro-fan-monitor/fan_control_service.py",
+            stage / "usr/libexec/acer-nitro-fan-monitor/fan_control_service.py",
             0o755,
         )
         install_file(
             ROOT / "advanced/fan_control_client.py",
-            dkms_stage / "usr/libexec/acer-nitro-fan-monitor/fan_control_client.py",
+            stage / "usr/libexec/acer-nitro-fan-monitor/fan_control_client.py",
             0o755,
         )
         install_file(
             ROOT / "advanced/acer-nitro-fan-control.service",
-            dkms_stage / "usr/lib/systemd/system/acer-nitro-fan-control.service",
+            stage / "usr/lib/systemd/system/acer-nitro-fan-control.service",
             0o644,
         )
         write_script(
-            dkms_stage / "etc/modules-load.d/acer-nitro-ec-control.conf",
+            stage / "etc/modules-load.d/acer-nitro-ec-control.conf",
             "acer-nitro-ec-control\n",
             0o644,
         )
 
-        built.append(build_deb(
-            dkms_stage,
+        out_path = build_deb(
+            stage,
             out_dir,
-            "acer-nitro-fan-monitor-dkms",
+            "acer-nitro-fan-monitor",
             version,
             [
-                f"Depends: acer-nitro-fan-monitor (= {version}), dkms, python3",
-                "Recommends: linux-headers-amd64 | linux-headers-generic | linux-headers, build-essential | clang",
-                "Conflicts: acer-nitro-fan-monitor-ec-reader",
-                "Replaces: acer-nitro-fan-monitor-ec-reader",
-                "Description: AN515-44 DKMS hwmon driver and fan control service",
-                " Builds the AN515-44-restricted acer-nitro-ec-control kernel module via DKMS",
-                " and runs the bounded fan control service (Factory / Smart Autofan / Turbo / Manual).",
+                "Depends: python3, dkms",
+                "Recommends: linux-headers-amd64 | linux-headers-generic | linux-headers, build-essential | clang, lm-sensors",
+                "Conflicts: acer-nitro-fan-monitor-ec-reader, acer-nitro-fan-monitor-dkms",
+                "Replaces: acer-nitro-fan-monitor-ec-reader, acer-nitro-fan-monitor-dkms",
+                "Description: All-in-one KDE Plasma 6 fan monitor and control for Acer Nitro AN515-44",
+                " Installs the KDE Plasma 6 widget, the AN515-44 DKMS hwmon driver, and",
+                " the bounded fan control service (Factory / Smart Autofan / Turbo / Manual).",
+                " For read-only ec_sys setup or custom installs, use install.sh from git.",
             ],
             conffiles=["/etc/modules-load.d/acer-nitro-ec-control.conf"],
             scripts={
-                "postinst": """#!/bin/sh
+                "postinst": f"""#!/bin/sh
 set -e
 if [ "$1" = configure ]; then
     getent group acer-nitro-control >/dev/null 2>&1 || groupadd --system acer-nitro-control
-    if [ -n "${SUDO_USER:-}" ] && [ "${SUDO_USER}" != root ] && id "${SUDO_USER}" >/dev/null 2>&1; then
-        usermod -aG acer-nitro-control "${SUDO_USER}" >/dev/null 2>&1 || true
+    if [ -n "${{SUDO_USER:-}}" ] && [ "${{SUDO_USER}}" != root ] && id "${{SUDO_USER}}" >/dev/null 2>&1; then
+        usermod -aG acer-nitro-control "${{SUDO_USER}}" >/dev/null 2>&1 || true
+    fi
+
+    if [ -d /run/systemd/system ]; then
+        systemctl stop acer-nitro-ec-reader.service >/dev/null 2>&1 || true
+        systemctl disable acer-nitro-ec-reader.service >/dev/null 2>&1 || true
     fi
 
     kver=$(uname -r)
@@ -292,7 +196,7 @@ if [ "$1" = configure ]; then
             fi
             dkms install -m acer-nitro-ec-control -v 1.0.0 -k "$kver" >/dev/null 2>&1 || true
         else
-            echo "NOTE: Kernel headers for $kver not found; skipping DKMS build for now." >&2
+            echo "NOTE: Kernel headers for $kver not found; install matching headers for DKMS." >&2
         fi
     fi
 
@@ -300,11 +204,13 @@ if [ "$1" = configure ]; then
     if [ -d /run/systemd/system ]; then
         systemctl daemon-reload >/dev/null 2>&1 || true
         systemctl enable acer-nitro-fan-control.service >/dev/null 2>&1 || true
-        systemctl restart acer-nitro-fan-control.service >/dev/null 2>&1 || \
+        systemctl restart acer-nitro-fan-control.service >/dev/null 2>&1 || \\
             systemctl start acer-nitro-fan-control.service >/dev/null 2>&1 || true
     fi
     echo "Ensure your desktop user belongs to acer-nitro-control, then log out and back in once:"
     echo "  sudo usermod -aG acer-nitro-control \\$USER"
+    echo "If you previously installed a local widget via install.sh or kpackagetool6, remove it first:"
+    echo "  kpackagetool6 -t Plasma/Applet -r {PKG_ID}"
 fi
 """,
                 "prerm": """#!/bin/sh
@@ -330,10 +236,9 @@ if [ "$1" = remove ] || [ "$1" = purge ]; then
 fi
 """,
             },
-        ))
+        )
 
-    for path in built:
-        print(path)
+    print(out_path)
 
 
 if __name__ == "__main__":

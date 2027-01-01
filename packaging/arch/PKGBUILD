@@ -1,22 +1,27 @@
 # Maintainer: sexol123 <https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid>
 
-pkgbase=acer-nitro-fan-monitor
-pkgname=(
-    'acer-nitro-fan-monitor'
-    'acer-nitro-fan-monitor-ec-reader'
-    'acer-nitro-fan-monitor-dkms'
-)
-pkgver=2.6.1
+pkgname=acer-nitro-fan-monitor
+pkgver=2.6.2
 pkgrel=1
+pkgdesc='All-in-one KDE Plasma 6 fan monitor, DKMS driver, and fan control service for Acer Nitro AN515-44'
 arch=('any')
 url='https://github.com/sexol123/acer-nitro-fan-monitor-plasmoid'
-license=('GPL-3.0-or-later')
-source=("$pkgbase-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz")
+license=('GPL-2.0-only' 'GPL-3.0-or-later')
+depends=('python' 'dkms')
+optdepends=(
+    'linux-headers: kernel headers for DKMS module build'
+    'lm_sensors: fallback CPU/GPU temperatures'
+)
+conflicts=('acer-nitro-fan-monitor-ec-reader' 'acer-nitro-fan-monitor-dkms')
+replaces=('acer-nitro-fan-monitor-ec-reader' 'acer-nitro-fan-monitor-dkms')
+backup=('etc/modules-load.d/acer-nitro-ec-control.conf')
+install=acer-nitro-fan-monitor.install
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/$pkgver.tar.gz")
 sha256sums=('SKIP')
 
 _resolve_srcdir() {
-    if [ -d "$srcdir/$pkgbase-$pkgver" ]; then
-        printf '%s\n' "$srcdir/$pkgbase-$pkgver"
+    if [ -d "$srcdir/$pkgname-$pkgver" ]; then
+        printf '%s\n' "$srcdir/$pkgname-$pkgver"
     elif [ -d "$srcdir/acer-nitro-fan-monitor-plasmoid-$pkgver" ]; then
         printf '%s\n' "$srcdir/acer-nitro-fan-monitor-plasmoid-$pkgver"
     else
@@ -24,59 +29,17 @@ _resolve_srcdir() {
     fi
 }
 
-package_acer-nitro-fan-monitor() {
-    pkgdesc='KDE Plasma 6 fan speed and temperature monitor widget for Acer Nitro'
-    depends=('python')
-    optdepends=(
-        'lm_sensors: fallback CPU/GPU temperatures without EC access'
-        'acer-nitro-fan-monitor-ec-reader: read-only EC fan RPM service'
-        'acer-nitro-fan-monitor-dkms: AN515-44 hwmon fan control driver and service'
-    )
-    install=acer-nitro-fan-monitor.install
-
+package() {
     local src
     src=$(_resolve_srcdir)
+
+    # Plasma 6 widget
     install -d -m 0755 "$pkgdir/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor"
     cp -a "$src/package/." "$pkgdir/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor/"
     find "$pkgdir/usr/share/plasma/plasmoids/com.sexol123.acernitrofanmonitor" \
         \( -name '__pycache__' -o -name '*.pyc' -o -name '*.pyo' \) -exec rm -rf {} +
-    install -D -m 0644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
-    install -D -m 0644 "$src/README.ru.md" "$pkgdir/usr/share/doc/$pkgname/README.ru.md"
-    install -D -m 0644 "$src/CHANGELOG.md" "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
-}
 
-package_acer-nitro-fan-monitor-ec-reader() {
-    pkgdesc='Read-only Acer EC fan RPM publisher service for Acer Nitro Fan Monitor'
-    depends=("acer-nitro-fan-monitor=$pkgver-$pkgrel" 'python')
-    conflicts=('acer-nitro-fan-monitor-dkms')
-    backup=(
-        'etc/modprobe.d/acer-nitro-ec-reader.conf'
-        'etc/modules-load.d/acer-nitro-ec-reader.conf'
-    )
-    install=acer-nitro-fan-monitor-ec-reader.install
-
-    local src
-    src=$(_resolve_srcdir)
-    install -D -m 0755 "$src/system/acer_nitro_ec_publisher.py" \
-        "$pkgdir/usr/libexec/acer-nitro-fan-monitor/ec-publisher.py"
-    install -D -m 0644 "$src/system/acer-nitro-ec-reader.service" \
-        "$pkgdir/usr/lib/systemd/system/acer-nitro-ec-reader.service"
-    install -D -m 0644 "$src/system/acer-nitro-ec-reader.modprobe" \
-        "$pkgdir/etc/modprobe.d/acer-nitro-ec-reader.conf"
-    install -D -m 0644 "$src/system/acer-nitro-ec-reader.modules" \
-        "$pkgdir/etc/modules-load.d/acer-nitro-ec-reader.conf"
-}
-
-package_acer-nitro-fan-monitor-dkms() {
-    pkgdesc='AN515-44 DKMS hwmon driver and bounded fan control service for Acer Nitro Fan Monitor'
-    license=('GPL-2.0-only' 'GPL-3.0-or-later')
-    depends=("acer-nitro-fan-monitor=$pkgver-$pkgrel" 'dkms' 'python')
-    conflicts=('acer-nitro-fan-monitor-ec-reader')
-    backup=('etc/modules-load.d/acer-nitro-ec-control.conf')
-    install=acer-nitro-fan-monitor-dkms.install
-
-    local src
-    src=$(_resolve_srcdir)
+    # AN515-44 DKMS hwmon driver + fan control service
     install -d -m 0755 "$pkgdir/usr/src/acer-nitro-ec-control-1.0.0"
     install -m 0644 "$src/advanced/driver/acer-nitro-ec-control.c" \
         "$pkgdir/usr/src/acer-nitro-ec-control-1.0.0/acer-nitro-ec-control.c"
@@ -93,4 +56,8 @@ package_acer-nitro-fan-monitor-dkms() {
     install -d -m 0755 "$pkgdir/etc/modules-load.d"
     printf 'acer-nitro-ec-control\n' > "$pkgdir/etc/modules-load.d/acer-nitro-ec-control.conf"
     chmod 0644 "$pkgdir/etc/modules-load.d/acer-nitro-ec-control.conf"
+
+    install -D -m 0644 "$src/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -D -m 0644 "$src/README.ru.md" "$pkgdir/usr/share/doc/$pkgname/README.ru.md"
+    install -D -m 0644 "$src/CHANGELOG.md" "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
 }

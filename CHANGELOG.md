@@ -1,5 +1,9 @@
 # Changelog
 
+## [2.6.2] - 2027-01-01
+
+- Consolidated `.deb`, `.rpm`, and Arch Linux packaging into a single all-in-one `acer-nitro-fan-monitor` package per distro (Plasma 6 widget + AN515-44 DKMS driver + fan control service out of the box), dropping the separate `-ec-reader` / split subpackages; read-only `ec_sys` and custom setups continue to use `./install.sh` and README instructions.
+
 ## [2.6.1] - 2027-01-01
 
 - Fixed collapsed panel sensor polling waiting 30 seconds between updates (`kIdleUpdateInterval`) and added a 6-second `sensorWatchdog`, immediate refresh when opening the popup, and scoped `fullView` graph repaint signals inside `fullRepresentation` so RPM recovers quickly after sleep/wake without stalling `isUpdating` or logging `ReferenceError: fullView is not defined`.

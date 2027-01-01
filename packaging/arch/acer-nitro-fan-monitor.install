@@ -1,8 +1,36 @@
 post_install() {
-    echo "If you previously installed a user-local copy via install.sh or kpackagetool6, remove it first:"
-    echo "  kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor"
+    getent group acer-nitro-control >/dev/null 2>&1 || groupadd --system acer-nitro-control
+    modprobe acer-nitro-ec-control >/dev/null 2>&1 || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    echo "1. Add your user to acer-nitro-control and log out/in once:"
+    echo "     sudo usermod -aG acer-nitro-control \$USER"
+    echo "2. Enable the fan control service:"
+    echo "     sudo systemctl enable --now acer-nitro-fan-control.service"
+    echo "3. If you previously installed a local widget via install.sh or kpackagetool6, remove it:"
+    echo "     kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor"
 }
 
 post_upgrade() {
-    post_install
+    getent group acer-nitro-control >/dev/null 2>&1 || groupadd --system acer-nitro-control
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+        systemctl try-restart acer-nitro-fan-control.service >/dev/null 2>&1 || true
+    fi
+}
+
+pre_remove() {
+    if [ -d /run/systemd/system ]; then
+        systemctl stop acer-nitro-fan-control.service >/dev/null 2>&1 || true
+        systemctl disable acer-nitro-fan-control.service >/dev/null 2>&1 || true
+    fi
+    modprobe -r acer-nitro-ec-control >/dev/null 2>&1 || true
+}
+
+post_remove() {
+    rmdir /run/acer-nitro-fan-monitor 2>/dev/null || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
 }
