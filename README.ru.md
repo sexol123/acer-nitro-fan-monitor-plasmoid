@@ -16,9 +16,9 @@
 
 ## Превью
 
-| Acer Nitro (Red) | NVIDIA (Green) |
-| :---: | :---: |
-| ![Тема Acer Nitro Red](Screenshot_1.png) | ![Тема NVIDIA Green](Screenshot_2.png) |
+| Acer Nitro (Red) | NVIDIA (Green) | Plasma System (KDE) |
+| :---: | :---: | :---: |
+| ![Тема Acer Nitro Red](Screenshot_1.png) | ![Тема NVIDIA Green](Screenshot_2.png) | ![Нативная тема Plasma System KDE](Screenshot_3.jpg) |
 
 ---
 

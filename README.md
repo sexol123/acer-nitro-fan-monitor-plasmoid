@@ -16,9 +16,9 @@ All values are measured from real sensors, never simulated.
 
 ## Preview
 
-| Acer Nitro (Red) | NVIDIA (Green) |
-| :---: | :---: |
-| ![Acer Nitro Red theme](Screenshot_1.png) | ![NVIDIA Green theme](Screenshot_2.png) |
+| Acer Nitro (Red) | NVIDIA (Green) | Plasma System (KDE) |
+| :---: | :---: | :---: |
+| ![Acer Nitro Red theme](Screenshot_1.png) | ![NVIDIA Green theme](Screenshot_2.png) | ![Plasma System native KDE theme](Screenshot_3.jpg) |
 
 ---
 
