@@ -55,7 +55,7 @@ Check your model: `cat /sys/class/dmi/id/product_name`
 
 | Needed for | Requirements |
 | --- | --- |
-| The widget | KDE Plasma 6, `kpackagetool6`, Python 3 |
+| The widget | KDE Plasma 6, Python 3 (`kpackagetool6` for `./install.sh` or `.plasmoid`; not needed for `.deb` / `.rpm` / Arch packages) |
 | Temperatures without EC access | `lm-sensors` (optional if hwmon already provides them) |
 | **Provider 1** (read-only RPM) | systemd, OpenRC, or runit; `/usr/bin/python3`; kernel module `ec_sys`; debugfs |
 | **Provider 2** (modes + manual control) | systemd, OpenRC, or runit; `dkms`; kernel headers matching `uname -r`; a compiler (GCC or LLVM/Clang for LLVM-built kernels); `sudo`. Secure Boot may require module signing |
@@ -141,13 +141,15 @@ sudo apt install ./dist/acer-nitro-fan-monitor_2.6.4_all.deb
 # Fedora / RPM
 sudo dnf install ./acer-nitro-fan-monitor-2.6.4-*.noarch.rpm
 
-# Arch Linux (from packaging/arch/PKGBUILD or downloaded .pkg.tar.zst)
+# Arch Linux (local build via PKGBUILD, or direct install of downloaded release asset)
 cd packaging/arch && makepkg -si
+# or, with a .pkg.tar.zst downloaded from Releases:
+sudo pacman -U ./acer-nitro-fan-monitor-2.6.4-*-any.pkg.tar.zst
 ```
 
 > **Package notes:**
 > 1. If you previously installed a user-local widget via `./install.sh` or `kpackagetool6`, remove it so Plasma loads the system package: `kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor`.
-> 2. Ensure your desktop user is in `acer-nitro-control` (`sudo usermod -aG acer-nitro-control $USER`) and log out and back in once. On Arch, also enable the service: `sudo systemctl enable --now acer-nitro-fan-control.service`.
+> 2. `.deb` and `.rpm` packages automatically stop any old `acer-nitro-ec-reader.service`, build DKMS (when kernel headers are installed), add `$SUDO_USER` to `acer-nitro-control`, and enable/start `acer-nitro-fan-control.service` — **log out and back in once** on first install so your session picks up the group. On Arch, also run `sudo usermod -aG acer-nitro-control $USER` (then log out/in) and `sudo systemctl enable --now acer-nitro-fan-control.service`.
 
 ### Manual provider install
 
@@ -196,18 +198,20 @@ sudo python3 advanced/fan_control_service.py
 
 | Setting | Effect |
 | --- | --- |
-| Widget theme, Graph style | Look of widget and graphs (8 themes, 5 graph styles) |
-| Mode buttons, Corner roundness | Button style (Filled / Outline / Flat) and corner radius |
-| Popup Header & Buttons | Header bar style (*Auto / KDE Plasma Bar / Classic*) and toggles for Pin (`📌`), Settings, and Header Refresh |
+| Widget theme, Graph style | Look of widget and graphs (8 themes, 5 graph styles); *Plasma System* follows the active KDE color scheme with a borderless native layout |
+| Show fan names in graphs, Show RPM in graphs | Toggle the fan name and RPM header above each graph |
+| Show RPM next to fan icon | Hide or show the RPM number in the compact panel view independently of popup settings |
+| Mode buttons, Corner roundness | Button style (*Filled / Outline / Flat*) and corner radius (`0–100`, default `35`) |
+| Popup Header, Header Buttons | Header bar style (*Auto (KDE Bar in Plasma System)* / *KDE Plasma Bar (all themes)* / *Classic (inline title)*) and toggles for Pin (*Keep Open* / `window-pin`), Settings, and *Show refresh icon in KDE header* (when enabled in KDE bar mode, moves Refresh to the top bar and hides the duplicate toolbar Refresh button) |
 | Fan animation | Toggle fan icon rotation (enabled by default) |
-| Show fan graphs / thresholds | Graphs and dashed warning/critical lines |
-| Show fan names in graphs, Show RPM in graphs | Hide the text above each graph |
-| Show RPM next to fan icon | Hide the number in the compact panel view |
-| Show CPU/GPU fan cards at the top | Hide the two top summary cards |
-| Show Fan Speeds / Show Fan Names | Global switches for RPM values and fan names |
-| Warning / Critical RPM | Recoloring thresholds and animation speed |
-| Allow manual fan speed down to 0% (experimental) | Experimental 0–19 % manual range (off by default, not guaranteed on EC firmware that enforces a minimum RPM; auto-reverts to Factory at ≥ 70 °C) |
-| Colors, icon side, separator, unit | Per-fan customization of the compact view |
+| Show fan graphs / thresholds | Show or hide the graphs + range selector and dashed warning/critical RPM lines |
+| Update Interval (sec) | Sensor polling interval (`1–60 sec`, default `2 sec`) |
+| Show CPU/GPU fan cards at the top | Show or hide the two top summary cards in the popup |
+| Show Fan Speeds (popup), Show Fan Names (popup) | Toggle RPM numbers and fan names in popup cards, CPU/GPU temperature subtitles, and graphs (panel RPM uses *Show RPM next to fan icon*) |
+| Fans to Display, Separator, Icon side, Colors | Filter Both/CPU/GPU, set or hide the compact panel separator, pick icon side, and customize per-fan icon/RPM colors |
+| Show Temperatures, Fan Speed Unit | Toggle the Temperatures section; set the RPM unit string (default `RPM`) |
+| Fan Thresholds, Temperature Thresholds | Recoloring and animation thresholds (defaults: `3000`/`4000 RPM`, `70 °C`/`80 °C`) |
+| Allow manual fan speed down to 0% (experimental) | Experimental 0–19 % manual range (off by default, not guaranteed on EC firmware that enforces a minimum RPM; safety guard refuses speeds `< 20%` and auto-reverts to Factory at `≥ 70 °C` or unreadable sensors) |
 
 ---
 
@@ -227,8 +231,9 @@ The bundled DKMS driver already supports `AN515-44`, `AN515-46`, `AN515-54`, `AN
 
 1. Check your model: `cat /sys/class/dmi/id/product_name`.
 2. Override the DMI check when installing/loading the bundled driver:
-   - Installer: `FORCE=1 ./install.sh --advanced-driver`
-   - System package: `sudo modprobe acer-nitro-ec-control force=1` (and `options acer-nitro-ec-control force=1` in `/etc/modprobe.d/acer-nitro-ec-control.conf` to persist across reboots).
+   - Installer: `FORCE=1 ./install.sh --advanced-driver` (forwards `FORCE=1` across `sudo`/`doas`, loads `force=1`, and writes `options acer-nitro-ec-control force=1` to `/etc/modprobe.d/acer-nitro-ec-control.conf` so it persists across reboots; removed automatically on uninstall)
+   - Manual script: `sudo FORCE=1 ./advanced/install-hwmon-control-driver.sh`
+   - System package (`.deb` / `.rpm` / Arch): `sudo modprobe acer-nitro-ec-control force=1` (and add `options acer-nitro-ec-control force=1` to `/etc/modprobe.d/acer-nitro-ec-control.conf` to persist across reboots).
 3. Watch the RPM against what you hear, and stop immediately if readings or temperatures look wrong.
 
 Notes: **Provider 1** (`system/` debugfs reader) reads `0x13–0x16` fan registers (shared across the listed AN515/AN517 models, tested on AN515-44 only). Please report results from other models via an issue so the compatibility table can be updated.
@@ -262,7 +267,15 @@ python3 package/contents/code/sensor_manager.py                        # what th
 
 ## Uninstall
 
-Full uninstall in one step (removes the widget, both providers, services, and the DKMS module):
+- **If installed from a `.deb`, `.rpm`, or Arch package:** remove it with your package manager (`kpackagetool6 -r` only removes user-local widgets, not system files in `/usr/share/plasma/plasmoids/`):
+
+```sh
+sudo apt remove acer-nitro-fan-monitor        # Debian / Ubuntu / PikaOS
+sudo dnf remove acer-nitro-fan-monitor        # Fedora / RPM
+sudo pacman -R acer-nitro-fan-monitor         # Arch Linux
+```
+
+- **If installed with `./install.sh` or manually:** full uninstall in one step (removes the user-local widget, both providers, services, `/etc/modprobe.d/acer-nitro-ec-control.conf`, and the DKMS module):
 
 ```sh
 ./install.sh --uninstall

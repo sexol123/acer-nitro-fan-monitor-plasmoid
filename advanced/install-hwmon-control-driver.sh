@@ -130,6 +130,9 @@ printf '%s\n' acer-nitro-ec-control > /etc/modules-load.d/acer-nitro-ec-control.
 modprobe_opts=
 if [ "${FORCE:-0}" = 1 ]; then
     modprobe_opts="force=1"
+    install -d -o root -g root -m 0755 /etc/modprobe.d
+    printf '%s\n' 'options acer-nitro-ec-control force=1' > /etc/modprobe.d/acer-nitro-ec-control.conf
+    chmod 0644 /etc/modprobe.d/acer-nitro-ec-control.conf
 fi
 if ! modprobe acer-nitro-ec-control $modprobe_opts; then
     echo "The module could not load. Check kernel logs with: sudo dmesg | tail -n 80" >&2

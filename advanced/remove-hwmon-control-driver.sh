@@ -38,6 +38,7 @@ done
 rm -rf /etc/sv/acer-nitro-fan-control
 
 rm -f /etc/modules-load.d/acer-nitro-ec-control.conf
+rm -f /etc/modprobe.d/acer-nitro-ec-control.conf
 rm -f /usr/libexec/acer-nitro-fan-monitor/fan_control_service.py
 rm -f /usr/libexec/acer-nitro-fan-monitor/fan_control_client.py
 rmdir /usr/libexec/acer-nitro-fan-monitor 2>/dev/null || true

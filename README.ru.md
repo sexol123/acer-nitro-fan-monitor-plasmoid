@@ -55,7 +55,7 @@
 
 | Для чего | Что нужно |
 | --- | --- |
-| Виджет | KDE Plasma 6, `kpackagetool6`, Python 3 |
+| Виджет | KDE Plasma 6, Python 3 (`kpackagetool6` нужен для `./install.sh` и `.plasmoid`; для `.deb` / `.rpm` / Arch-пакетов не требуется) |
 | Температуры без доступа к EC | `lm-sensors` (необязательно, если их уже даёт hwmon) |
 | **Провайдер 1** (RPM, только чтение) | systemd, OpenRC или runit; `/usr/bin/python3`; модуль ядра `ec_sys`; debugfs |
 | **Провайдер 2** (режимы + ручное управление) | systemd, OpenRC или runit; `dkms`; заголовки ядра под `uname -r`; компилятор (GCC или LLVM/Clang для ядер, собранных LLVM); `sudo`. При Secure Boot может понадобиться подпись модуля |
@@ -141,13 +141,15 @@ sudo apt install ./dist/acer-nitro-fan-monitor_2.6.4_all.deb
 # Fedora / RPM
 sudo dnf install ./acer-nitro-fan-monitor-2.6.4-*.noarch.rpm
 
-# Arch Linux (из packaging/arch/PKGBUILD или скачанного .pkg.tar.zst)
+# Arch Linux (локальная сборка через PKGBUILD или установка скачанного пакета из Releases)
 cd packaging/arch && makepkg -si
+# либо сразу скачанный .pkg.tar.zst:
+sudo pacman -U ./acer-nitro-fan-monitor-2.6.4-*-any.pkg.tar.zst
 ```
 
 > **Важно при установке из пакетов:**
 > 1. Если раньше виджет ставился локально через `./install.sh` или `kpackagetool6`, удалите пользовательскую копию, иначе она перекроет системный пакет: `kpackagetool6 -t Plasma/Applet -r com.sexol123.acernitrofanmonitor`.
-> 2. Проверьте, что пользователь добавлен в группу `acer-nitro-control` (`sudo usermod -aG acer-nitro-control $USER`), и перезайдите в сессию. На Arch также включите сервис: `sudo systemctl enable --now acer-nitro-fan-control.service`.
+> 2. Пакеты `.deb` и `.rpm` сами останавливают старый `acer-nitro-ec-reader.service`, собирают DKMS (при наличии заголовков ядра), добавляют `$SUDO_USER` в группу `acer-nitro-control` и включают `acer-nitro-fan-control.service` — после первой установки **перезайдите в сессию**, чтобы права группы применились. На Arch дополнительно выполните `sudo usermod -aG acer-nitro-control $USER` (затем перелогиньтесь) и `sudo systemctl enable --now acer-nitro-fan-control.service`.
 
 ### Ручная установка провайдера
 
@@ -196,18 +198,20 @@ sudo python3 advanced/fan_control_service.py
 
 | Параметр | Что делает |
 | --- | --- |
-| Widget theme, Graph style | Внешний вид виджета и графиков (8 тем, 5 стилей графиков) |
-| Mode buttons, Corner roundness | Стиль кнопок режимов (Filled / Outline / Flat) и скругление углов |
-| Popup Header & Buttons | Стиль шапки окна (*Auto / KDE Plasma Bar / Classic*) и переключатели кнопок Булавки (`📌`), Настроек и Обновления в шапке |
+| Widget theme, Graph style | Внешний вид виджета и графиков (8 тем, 5 стилей графиков); тема *Plasma System* повторяет палитру KDE в плоском оформлении без лишних рамок |
+| Show fan names in graphs, Show RPM in graphs | Включить/скрыть название вентилятора и RPM над каждым графиком |
+| Show RPM next to fan icon | Скрыть или показать число RPM в компактном виде панели независимо от настроек окна |
+| Mode buttons, Corner roundness | Стиль кнопок режимов (*Filled / Outline / Flat*) и скругление углов (`0–100`, по умолчанию `35`) |
+| Popup Header, Header Buttons | Стиль шапки окна (*Auto (KDE Bar in Plasma System)* / *KDE Plasma Bar (all themes)* / *Classic (inline title)*) и переключатели кнопок булавки (*Keep Open* / `window-pin`), Настроек и *Show refresh icon in KDE header* (в режиме шапки KDE переносит кнопку обновления наверх и скрывает дублирующую кнопку в панели) |
 | Fan animation | Анимация вращения иконок (включена по умолчанию) |
-| Show fan graphs / thresholds | Графики и пунктирные линии Warning/Critical |
-| Show fan names in graphs, Show RPM in graphs | Скрыть текст над каждым графиком |
-| Show RPM next to fan icon | Скрыть число в компактном виде панели |
-| Show CPU/GPU fan cards at the top | Скрыть две верхние карточки |
-| Show Fan Speeds / Show Fan Names | Общие переключатели значений RPM и названий |
-| Warning / Critical RPM | Пороги смены цвета и скорости анимации |
-| Allow manual fan speed down to 0% (experimental) | Экспериментальный диапазон 0–19 % в ручном режиме (выключено по умолчанию, не гарантировано при аппаратном минимуме EC; автовозврат в Factory при ≥ 70 °C) |
-| Цвета, сторона иконки, разделитель, единица | Настройка компактного вида для каждого вентилятора |
+| Show fan graphs / thresholds | Показ графиков с выбором интервала и пунктирных линий порогов Warning/Critical |
+| Update Interval (sec) | Интервал опроса датчиков (`1–60 sec`, по умолчанию `2 sec`) |
+| Show CPU/GPU fan cards at the top | Показать или скрыть две верхние карточки в окне |
+| Show Fan Speeds (popup), Show Fan Names (popup) | Показ значений RPM и названий в карточках окна, подписях температур CPU/GPU и графиках (число на панели настраивается через *Show RPM next to fan icon*) |
+| Fans to Display, Separator, Icon side, Colors | Выбор вентиляторов (оба/CPU/GPU), разделитель на панели или *Hide separator*, сторона иконки и цвета иконок/RPM |
+| Show Temperatures, Fan Speed Unit | Показ блока температур и строка единицы измерения (по умолчанию `RPM`) |
+| Fan Thresholds, Temperature Thresholds | Пороги смены цвета и скорости анимации (по умолчанию: `3000`/`4000 RPM`, `70 °C`/`80 °C`) |
+| Allow manual fan speed down to 0% (experimental) | Экспериментальный диапазон 0–19 % в ручном режиме (выключено по умолчанию, не гарантировано при аппаратном минимуме EC; защита отклоняет `< 20%` и возвращает Factory при `≥ 70 °C` или недоступных датчиках) |
 
 ---
 
@@ -227,8 +231,9 @@ sudo python3 advanced/fan_control_service.py
 
 1. Узнайте модель: `cat /sys/class/dmi/id/product_name`.
 2. Переопределите проверку DMI при установке/загрузке драйвера:
-   - Через установщик: `FORCE=1 ./install.sh --advanced-driver`
-   - Из системного пакета: `sudo modprobe acer-nitro-ec-control force=1` (и `options acer-nitro-ec-control force=1` в `/etc/modprobe.d/acer-nitro-ec-control.conf` для автозагрузки после перезагрузки).
+   - Через установщик: `FORCE=1 ./install.sh --advanced-driver` (пробрасывает `FORCE=1` через `sudo`/`doas`, загружает `force=1` и записывает `options acer-nitro-ec-control force=1` в `/etc/modprobe.d/acer-nitro-ec-control.conf` для сохранения после перезагрузки; при удалении файл убирается)
+   - Напрямую скриптом: `sudo FORCE=1 ./advanced/install-hwmon-control-driver.sh`
+   - Из системного пакета (`.deb` / `.rpm` / Arch): `sudo modprobe acer-nitro-ec-control force=1` (и добавьте `options acer-nitro-ec-control force=1` в `/etc/modprobe.d/acer-nitro-ec-control.conf` для автозагрузки после перезагрузки).
 3. Сверяйте RPM и температуры с тем, что слышите; при странных значениях немедленно остановитесь.
 
 Важно: **Провайдер 1** (чтение через debugfs) читает регистры `0x13–0x16` (общие для перечисленных моделей AN515/AN517, проверено автором на AN515-44). Пожалуйста, сообщайте результаты на других моделях в issue — таблицу обновим.
@@ -262,7 +267,15 @@ python3 package/contents/code/sensor_manager.py                        # что 
 
 ## Удаление
 
-Полное удаление одной командой (удалит виджет, оба провайдера, службы и модуль DKMS):
+- **Если ставили из системного пакета (`.deb`, `.rpm` или Arch):** удаляйте через пакетный менеджер (`kpackagetool6 -r` удаляет только пользовательский виджет, но не файлы в `/usr/share/plasma/plasmoids/`):
+
+```sh
+sudo apt remove acer-nitro-fan-monitor        # Debian / Ubuntu / PikaOS
+sudo dnf remove acer-nitro-fan-monitor        # Fedora / RPM
+sudo pacman -R acer-nitro-fan-monitor         # Arch Linux
+```
+
+- **Если ставили через `./install.sh` или вручную:** полное удаление одной командой (удалит пользовательский виджет, оба провайдера, службы, `/etc/modprobe.d/acer-nitro-ec-control.conf` и модуль DKMS):
 
 ```sh
 ./install.sh --uninstall

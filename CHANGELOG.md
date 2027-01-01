@@ -3,7 +3,7 @@
 ## [2.6.4] - 2027-01-01
 
 - Redesigned the **Plasma System** theme (`themeIndex === 7`) to look native alongside KDE Plasma widgets: borderless flat layout with `Kirigami.Separator` section headers (`Fans`, `Temperatures`, `Fan Control`, `History`), symmetrical 50/50 CPU/GPU fan row with centered hairline divider, `Kirigami.Theme.highlightColor` accents, and native `PlasmaComponents3` controls (`ComboBox`, `Switch`, `Slider`, `Button`, `ToolButton`).
-- Added configurable popup header options in *Configure… → Appearance* (`headerStyle`: *Auto / KDE Plasma Bar / Classic*; plus individual toggles for **Pin (`📌`)** keep-open mode via `hideOnWindowDeactivate`, **Settings (`configure`)**, and **Header Refresh (`view-refresh`)**), powered by `PlasmaExtras.PlasmoidHeading`.
+- Added configurable popup header options in *Configure… → Appearance* (`headerStyle`: *Auto / KDE Plasma Bar / Classic*; plus individual toggles for **Pin** (`window-pin`, *Keep Open* / `hideOnWindowDeactivate`), **Settings** (`configure`), and **Header Refresh** (`view-refresh`, which moves the refresh action into `PlasmaExtras.PlasmoidHeading` and hides the duplicate toolbar button when enabled)).
 
 ## [2.6.3] - 2027-01-01
 
@@ -114,9 +114,6 @@
 
 - Added a graph style selector independent from the widget theme.
 - Added a smooth per-fan line style with translucent area fill, matching the second supplied graph reference.
-
-## Unreleased
-
 - Provider switching now validates the target before stopping a working provider, handles already-active and partial-install states, and documents the provider combination matrix.
 
 ## [2.1.2] - 2026-12-22

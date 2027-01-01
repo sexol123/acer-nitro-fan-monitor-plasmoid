@@ -80,7 +80,11 @@ if [ "$provider" != widget-only ]; then
 fi
 
 run_as_root() {
-    "$root_cmd" "$@"
+    if [ -n "${FORCE:-}" ]; then
+        "$root_cmd" env "FORCE=$FORCE" "$@"
+    else
+        "$root_cmd" "$@"
+    fi
 }
 
 if [ "$provider" = uninstall ]; then

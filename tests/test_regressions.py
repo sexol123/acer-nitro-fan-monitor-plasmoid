@@ -979,6 +979,28 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("sha256sum * > SHA256SUMS.txt", wf)
         self.assertIn("startsWith(github.ref, 'refs/tags/')", wf)
 
+    def test_force_env_propagation_and_documentation_consistency(self):
+        install_sh = (ROOT / "install.sh").read_text(encoding="utf-8")
+        self.assertIn('"$root_cmd" env "FORCE=$FORCE" "$@"', install_sh)
+
+        adv_install = (ROOT / "advanced/install-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        adv_remove = (ROOT / "advanced/remove-hwmon-control-driver.sh").read_text(encoding="utf-8")
+        self.assertIn("/etc/modprobe.d/acer-nitro-ec-control.conf", adv_install)
+        self.assertIn("/etc/modprobe.d/acer-nitro-ec-control.conf", adv_remove)
+
+        changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+        self.assertNotIn("## Unreleased", changelog)
+
+        for doc_name in ("README.md", "README.ru.md"):
+            doc = (ROOT / doc_name).read_text(encoding="utf-8")
+            self.assertIn("sudo pacman -U ./acer-nitro-fan-monitor-", doc)
+            self.assertIn("sudo apt remove acer-nitro-fan-monitor", doc)
+            self.assertIn("sudo dnf remove acer-nitro-fan-monitor", doc)
+            self.assertIn("sudo pacman -R acer-nitro-fan-monitor", doc)
+            self.assertIn("Update Interval (sec)", doc)
+            self.assertIn("Temperature Thresholds", doc)
+            self.assertIn("Show Temperatures", doc)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
